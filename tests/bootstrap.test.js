@@ -69,3 +69,22 @@ test('un segundo arranque no duplica al administrador', async () => {
     again.close();
   }
 });
+
+test('ADMIN_RESET_PASSWORD=1 restablece la clave de un administrador existente', async () => {
+  const dbm2 = require('../server/db');
+  const conn = dbm2.get();
+  const before = await conn.get('SELECT COUNT(*) AS n FROM users');
+  config.adminPassword = 'ClaveNueva2026';
+  // Sin la bandera, cambiar la variable no modifica al usuario ya creado
+  await require('../server/db').bootstrapAdmin(conn);
+  let ok = await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' }, body: JSON.stringify({ username: 'duenio', password: 'ClaveNueva2026' }) });
+  assert.equal(ok.status, 401);
+  // Con la bandera, sí
+  config.adminReset = true;
+  await require('../server/db').bootstrapAdmin(conn);
+  config.adminReset = false;
+  ok = await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' }, body: JSON.stringify({ username: 'duenio', password: 'ClaveNueva2026' }) });
+  assert.equal(ok.status, 200);
+  const after2 = await conn.get('SELECT COUNT(*) AS n FROM users');
+  assert.equal(after2.n, before.n, 'no se duplican usuarios');
+});

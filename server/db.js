@@ -314,11 +314,25 @@ async function seedDemoServices(db) {
 async function bootstrapAdmin(db) {
   if (!config.adminUsername || !config.adminPassword) return;
   const { n } = await db.get('SELECT COUNT(*) AS n FROM users');
-  if (n > 0) return;
+  if (n > 0 && !config.adminReset) return;
   const auth = require('./auth');
   const weak = auth.checkPasswordStrength(config.adminPassword);
   if (weak) {
     console.error(`ADMIN_PASSWORD no es válida: ${weak}`);
+    return;
+  }
+  if (n > 0) {
+    // Recuperación de acceso: ADMIN_RESET_PASSWORD=1 reemplaza la clave del usuario indicado.
+    const hash = await auth.hashPassword(config.adminPassword);
+    const user = await db.get('SELECT id FROM users WHERE username = ?', config.adminUsername);
+    if (user) {
+      await db.run('UPDATE users SET password_hash = ?, active = 1 WHERE id = ?', hash, user.id);
+      await db.run('DELETE FROM sessions WHERE user_id = ?', user.id);
+      console.log(`Clave del usuario "${config.adminUsername}" restablecida.`);
+    } else {
+      await db.run('INSERT INTO users (username, full_name, password_hash) VALUES (?, ?, ?)', config.adminUsername, 'Administrador', hash);
+      console.log(`Usuario administrador "${config.adminUsername}" creado.`);
+    }
     return;
   }
   await db.run('INSERT INTO users (username, full_name, password_hash) VALUES (?, ?, ?)',
@@ -360,6 +374,6 @@ function useDatabase(conn) {
 }
 
 module.exports = {
-  get, whenReady, open, useDatabase, SCHEMA_VERSION,
+  get, whenReady, open, useDatabase, bootstrapAdmin, SCHEMA_VERSION,
   EVENT_STATUSES, BLOCKING_STATUSES, PAYMENT_METHODS, PAYMENT_KINDS, REQUEST_STATUSES, DEFAULT_SETTINGS,
 };

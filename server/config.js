@@ -22,4 +22,6 @@ module.exports = {
   trustProxy: process.env.TRUST_PROXY === '1' || Boolean(process.env.VERCEL),
   adminUsername: process.env.ADMIN_USERNAME || '',
   adminPassword: process.env.ADMIN_PASSWORD || '',
+  // Si vale 1, al arrancar se restablece la clave de ADMIN_USERNAME con ADMIN_PASSWORD (para recuperar el acceso).
+  adminReset: process.env.ADMIN_RESET_PASSWORD === '1',
 };

@@ -204,6 +204,7 @@ Para desarrollo, `npm run dev` reinicia el servidor automáticamente cuando se m
 | `DATABASE_PATH` | `./data/quinta-leon.db` | Archivo de la base de datos SQLite local. |
 | `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` | vacío | Base de datos en la nube (Turso). Si están, se usan en lugar del archivo local. En Vercel las agrega la integración. |
 | `BLOB_READ_WRITE_TOKEN` | vacío | Fotos en Vercel Blob (token explícito). |
+| `ADMIN_RESET_PASSWORD` | vacío | Poner `1` junto con `ADMIN_USERNAME` y `ADMIN_PASSWORD` para restablecer esa clave si se perdió el acceso. Quitarla después. |
 | `BLOB_STORE_ID` | vacío | Fotos en Vercel Blob sin token: en Vercel la librería se autentica sola (OIDC). Si ambas están vacías, las fotos se guardan en `UPLOADS_DIR`. |
 | `UPLOADS_DIR` | `./uploads` | Carpeta de las fotos subidas. |
 | `APP_TIMEZONE` | `America/Argentina/Tucuman` | Zona horaria para calcular «hoy» y los próximos eventos. |
