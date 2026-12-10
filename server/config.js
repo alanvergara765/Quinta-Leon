@@ -20,8 +20,8 @@ module.exports = {
   sessionHours: Number(process.env.SESSION_HOURS) || 12,
   // En Vercel hay siempre un proxy delante: se confía en él para obtener la IP real del visitante.
   trustProxy: process.env.TRUST_PROXY === '1' || Boolean(process.env.VERCEL),
-  adminUsername: process.env.ADMIN_USERNAME || '',
-  adminPassword: process.env.ADMIN_PASSWORD || '',
+  adminUsername: (process.env.ADMIN_USERNAME || '').trim(),
+  adminPassword: (process.env.ADMIN_PASSWORD || '').trim(),
   // Si vale 1, al arrancar se restablece la clave de ADMIN_USERNAME con ADMIN_PASSWORD (para recuperar el acceso).
   adminReset: process.env.ADMIN_RESET_PASSWORD === '1',
 };
