@@ -7,7 +7,7 @@
  */
 const fs = require('fs');
 const path = require('path');
-const Database = require('better-sqlite3');
+const { createClient } = require('@libsql/client');
 const config = require('./config');
 
 const EVENT_STATUSES = ['solicitud_pendiente', 'presupuesto_enviado', 'sena_pendiente', 'confirmada', 'cancelada', 'finalizada'];
@@ -138,7 +138,8 @@ CREATE INDEX IF NOT EXISTS idx_payments_date  ON payments(payment_date);
 
 CREATE TABLE IF NOT EXISTS gallery_images (
   id         INTEGER PRIMARY KEY,
-  filename   TEXT NOT NULL UNIQUE,
+  url        TEXT NOT NULL,
+  storage_key TEXT NOT NULL UNIQUE,
   caption    TEXT,
   sort_order INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -147,6 +148,14 @@ CREATE TABLE IF NOT EXISTS gallery_images (
 CREATE TABLE IF NOT EXISTS settings (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
+);
+
+-- Límite de intentos (login y solicitudes públicas). Va en la base de datos porque en
+-- hosting sin servidor (Vercel) la memoria no se comparte entre ejecuciones.
+CREATE TABLE IF NOT EXISTS rate_limits (
+  key      TEXT PRIMARY KEY,
+  count    INTEGER NOT NULL,
+  reset_at INTEGER NOT NULL
 );
 
 -- Defensa en profundidad: la base de datos rechaza dos eventos confirmados/finalizados
@@ -199,25 +208,95 @@ const DEFAULT_SETTINGS = {
   min_gap_hours: '0',
 };
 
-let db;
+const SCHEMA_VERSION = '2';
 
-function open(dbPath = config.databasePath) {
-  if (dbPath !== ':memory:') fs.mkdirSync(path.dirname(dbPath), { recursive: true });
-  const conn = new Database(dbPath);
-  conn.pragma('journal_mode = WAL');
-  conn.pragma('foreign_keys = ON');
-  conn.pragma('busy_timeout = 5000');
-  conn.exec(SCHEMA);
-  const insertSetting = conn.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
-  for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) insertSetting.run(k, v);
-  seedDemoServices(conn);
-  return conn;
+/**
+ * Envoltura asíncrona sobre @libsql/client (SQLite local o Turso en la nube).
+ *   await db.get(sql, ...params)  -> primera fila u undefined
+ *   await db.all(sql, ...params)  -> array de filas (objetos simples)
+ *   await db.run(sql, ...params)  -> { changes, lastInsertRowid }
+ *   await db.transaction(async (tx) => { ... })  -> confirma al terminar, revierte si hay error
+ * Dentro de una transacción hay que usar SIEMPRE el objeto `tx` recibido.
+ */
+class Db {
+  constructor(executor, client = null) {
+    this.executor = executor; // client o transacción de libsql
+    this.client = client;
+    this.inTransaction = !client;
+  }
+
+  async #exec(sql, params) {
+    return this.executor.execute({ sql, args: params.map((p) => (p === undefined ? null : p)) });
+  }
+
+  async all(sql, ...params) {
+    const rs = await this.#exec(sql, params);
+    return rs.rows.map((row) => Object.fromEntries(rs.columns.map((c, i) => [c, row[i]])));
+  }
+
+  async get(sql, ...params) {
+    return (await this.all(sql, ...params))[0];
+  }
+
+  async run(sql, ...params) {
+    const rs = await this.#exec(sql, params);
+    return { changes: rs.rowsAffected, lastInsertRowid: Number(rs.lastInsertRowid ?? 0) };
+  }
+
+  async exec(script) {
+    await this.executor.executeMultiple(script);
+  }
+
+  async transaction(fn) {
+    if (this.inTransaction) return fn(this); // ya estamos dentro de una: se reutiliza
+    const tx = await this.client.transaction('write');
+    try {
+      const result = await fn(new Db(tx));
+      await tx.commit();
+      return result;
+    } catch (err) {
+      try { await tx.rollback(); } catch { /* ya revertida */ }
+      throw err;
+    } finally {
+      tx.close();
+    }
+  }
+
+  close() {
+    if (this.client) this.client.close();
+  }
 }
 
-/** Servicios de demostración: se cargan solo si la tabla está vacía y quedan marcados como DEMO. */
-function seedDemoServices(conn) {
-  const count = conn.prepare('SELECT COUNT(*) AS n FROM services').get().n;
-  if (count > 0) return;
+function connect(url, authToken) {
+  if (url.startsWith('file:')) {
+    const file = url.slice(5);
+    if (file !== ':memory:') fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
+  }
+  const client = createClient({ url, authToken: authToken || undefined });
+  return new Db(client, client);
+}
+
+/** Crea el esquema y los datos iniciales si todavía no existen (se ejecuta una vez por arranque). */
+async function ensureSchema(db) {
+  let current = null;
+  try {
+    const row = await db.get("SELECT value FROM settings WHERE key = 'schema_version'");
+    current = row ? row.value : null;
+  } catch { /* la tabla todavía no existe */ }
+  if (current === SCHEMA_VERSION) return;
+
+  const fresh = current === null;
+  await db.exec(SCHEMA);
+  for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) {
+    await db.run('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)', k, v);
+  }
+  // Los servicios de demostración se cargan UNA sola vez, al crear la base.
+  if (fresh) await seedDemoServices(db);
+  await db.run("INSERT INTO settings (key, value) VALUES ('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", SCHEMA_VERSION);
+}
+
+/** Servicios de demostración, claramente identificados como tales. */
+async function seedDemoServices(db) {
   const demo = [
     ['Alquiler del salón', 'Uso de las instalaciones durante el horario contratado. (Servicio de ejemplo: editar o reemplazar)', 'evento'],
     ['Catering', 'Servicio de comida para los invitados. (Servicio de ejemplo: editar o reemplazar)', 'invitado'],
@@ -225,21 +304,62 @@ function seedDemoServices(conn) {
     ['Decoración', 'Ambientación del salón según la temática. (Servicio de ejemplo: editar o reemplazar)', 'evento'],
     ['Mozos y atención', 'Personal de atención durante el evento. (Servicio de ejemplo: editar o reemplazar)', 'evento'],
   ];
-  const ins = conn.prepare('INSERT INTO services (name, description, price_cents, price_unit, active, is_demo, sort_order) VALUES (?, ?, NULL, ?, 1, 1, ?)');
-  demo.forEach(([n, d, u], i) => ins.run(n, d, u, i));
+  let i = 0;
+  for (const [n, d, u] of demo) {
+    await db.run('INSERT INTO services (name, description, price_cents, price_unit, active, is_demo, sort_order) VALUES (?, ?, NULL, ?, 1, 1, ?)', n, d, u, i++);
+  }
 }
 
+/** Crea el primer administrador a partir de ADMIN_USERNAME / ADMIN_PASSWORD si todavía no hay usuarios. */
+async function bootstrapAdmin(db) {
+  if (!config.adminUsername || !config.adminPassword) return;
+  const { n } = await db.get('SELECT COUNT(*) AS n FROM users');
+  if (n > 0) return;
+  const auth = require('./auth');
+  const weak = auth.checkPasswordStrength(config.adminPassword);
+  if (weak) {
+    console.error(`ADMIN_PASSWORD no es válida: ${weak}`);
+    return;
+  }
+  await db.run('INSERT INTO users (username, full_name, password_hash) VALUES (?, ?, ?)',
+    config.adminUsername, 'Administrador', await auth.hashPassword(config.adminPassword));
+  console.log(`Usuario administrador "${config.adminUsername}" creado.`);
+}
+
+let db = null;
+let ready = null;
+
+/** Conexión compartida (síncrona). Antes de usarla hay que esperar a `ready()`. */
 function get() {
-  if (!db) db = open();
+  if (!db) db = connect(config.databaseUrl, config.databaseToken);
   return db;
 }
 
-/** Permite a los tests usar una base de datos propia. */
+/** Espera a que el esquema esté creado. Se ejecuta una sola vez por arranque. */
+function whenReady() {
+  if (!ready) {
+    ready = (async () => {
+      const conn = get();
+      await ensureSchema(conn);
+      await bootstrapAdmin(conn);
+    })().catch((err) => { ready = null; throw err; });
+  }
+  return ready;
+}
+
+/** Abre una conexión independiente (la usan los tests y los scripts). */
+async function open(url = config.databaseUrl, token = config.databaseToken) {
+  const conn = connect(url, token);
+  await ensureSchema(conn);
+  return conn;
+}
+
 function useDatabase(conn) {
   db = conn;
+  ready = Promise.resolve();
 }
 
 module.exports = {
-  get, open, useDatabase,
+  get, whenReady, open, useDatabase, SCHEMA_VERSION,
   EVENT_STATUSES, BLOCKING_STATUSES, PAYMENT_METHODS, PAYMENT_KINDS, REQUEST_STATUSES, DEFAULT_SETTINGS,
 };

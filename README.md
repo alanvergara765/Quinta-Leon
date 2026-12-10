@@ -77,10 +77,10 @@ Reglas:
 |---|---|---|
 | Frontend | HTML5, CSS3 y JavaScript (módulos ES), sin frameworks | Coincide con el documento del proyecto, no requiere compilación y es fácil de estudiar. |
 | Backend | **Node.js 20+** con **Express 5** | Gratuito, liviano y con hosting económico disponible. |
-| Base de datos | **SQLite** (con `better-sqlite3`) | Base de datos SQL real, relacional y transaccional, guardada en un único archivo. No necesita instalar un servidor de base de datos y se respalda copiando un archivo. |
+| Base de datos | **SQLite** con `@libsql/client`: un archivo local en tu computadora y **Turso** (SQLite en la nube) en producción | Base de datos SQL real, relacional y transaccional. Localmente no necesita instalar nada; en Vercel los datos quedan guardados en Turso, que tiene plan gratuito. |
 | Seguridad | `bcryptjs`, `helmet` (CSP y cabeceras) | Contraseñas con hash y cabeceras de seguridad. |
-| Subida de fotos | `multer` | Validación de tipo, tamaño y firma real del archivo. |
-| Tipografías | `@fontsource` (Cormorant Garamond e Inter) | Se sirven desde el propio servidor, sin depender de terceros. |
+| Subida de fotos | `multer` y **Vercel Blob** | Validación de tipo, tamaño y firma real del archivo. En producción se guardan en Vercel Blob; localmente, en la carpeta `uploads/`. |
+| Tipografías | Cormorant Garamond e Inter (licencia OFL) | Se sirven desde el propio sitio (`public/fonts`), sin depender de terceros. |
 | Tests | `node:test` y Playwright | Pruebas de API y prueba de punta a punta en un celular emulado. |
 
 > Si en el futuro se necesitaran muchos usuarios simultáneos o varios servidores, el esquema SQL puede migrarse a PostgreSQL o MySQL con cambios menores.
@@ -93,11 +93,12 @@ quinta-leon/
 │   ├── server.js            Punto de entrada
 │   ├── app.js               Express: seguridad, rutas, errores
 │   ├── config.js            Variables de entorno
-│   ├── db.js                Esquema SQL, triggers y datos iniciales
+│   ├── db.js                Conexión (SQLite/Turso), esquema SQL, triggers y datos iniciales
 │   ├── auth.js              Login, sesiones, CSRF, límite de intentos
 │   ├── lib/
 │   │   ├── events.js        Reglas de negocio: reservas y pagos
 │   │   ├── availability.js  Disponibilidad y superposiciones
+│   │   ├── storage.js       Fotos: Vercel Blob o carpeta local
 │   │   ├── validate.js      Validación de datos
 │   │   └── time.js          Fechas y horas (zona horaria del negocio)
 │   └── routes/
@@ -107,6 +108,8 @@ quinta-leon/
 ├── public/
 │   ├── index.html, css/, js/, img/   Sitio público
 │   └── admin/                        Panel administrativo
+├── api/index.js             Punto de entrada para Vercel
+├── vercel.json              Configuración de Vercel
 ├── scripts/
 │   ├── create-admin.js      Crear administrador o cambiar contraseña
 │   └── seed-demo.js         Cargar datos de demostración
@@ -198,11 +201,13 @@ Para desarrollo, `npm run dev` reinicia el servidor automáticamente cuando se m
 |---|---|---|
 | `PORT` | `3000` | Puerto del servidor. |
 | `NODE_ENV` | `development` | En `production` las cookies se marcan como seguras (requiere HTTPS). |
-| `DATABASE_PATH` | `./data/quinta-leon.db` | Archivo de la base de datos SQLite. |
+| `DATABASE_PATH` | `./data/quinta-leon.db` | Archivo de la base de datos SQLite local. |
+| `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` | vacío | Base de datos en la nube (Turso). Si están, se usan en lugar del archivo local. En Vercel las agrega la integración. |
+| `BLOB_READ_WRITE_TOKEN` | vacío | Fotos en Vercel Blob. Si está vacío, se guardan en `UPLOADS_DIR`. |
 | `UPLOADS_DIR` | `./uploads` | Carpeta de las fotos subidas. |
 | `APP_TIMEZONE` | `America/Argentina/Tucuman` | Zona horaria para calcular «hoy» y los próximos eventos. |
 | `SESSION_HOURS` | `12` | Duración de la sesión del panel. |
-| `TRUST_PROXY` | `0` | Poner `1` si el sitio está detrás de un proxy (Render, Railway, Nginx). |
+| `TRUST_PROXY` | `0` | Poner `1` si el sitio está detrás de un proxy (Railway, Render, Nginx). En Vercel se activa solo. |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | vacío | Opcional: crea el primer administrador al iniciar si no existe ninguno. |
 
 > El archivo `.env` contiene configuración privada: **no debe subirse al repositorio** (ya está en `.gitignore`). El frontend no contiene credenciales ni claves.
@@ -236,9 +241,11 @@ Los **servicios** que aparecen al instalar («Alquiler del salón», «Catering�
 npm test
 ```
 
-Ejecuta 26 pruebas automatizadas:
+Ejecuta 29 pruebas automatizadas:
 - **`tests/api.test.js`**: solicitudes públicas, aprobación y rechazo, superposiciones (también con eventos que cruzan la medianoche y la defensa en la base de datos), calendario, privacidad de la disponibilidad pública, pagos parciales, cálculo de saldos, validaciones, edición y cancelación, clientes, servicios, galería, autenticación, CSRF, límite de intentos, cabeceras de seguridad y persistencia.
 - **`tests/e2e-mobile.test.js`**: recorre el flujo completo en un **iPhone emulado** con el navegador real (enviar solicitud → aprobar y confirmar → registrar pago → verificar el saldo → verificar el calendario) y comprueba que ninguna pantalla se desborde. Requiere Playwright; si no está instalado, esa prueba se omite.
+
+- **`tests/bootstrap.test.js`**: simula el arranque en Vercel (la función `api/index.js`), la creación del primer administrador desde variables de entorno y que los servicios de ejemplo no reaparezcan.
 
 Cada ejecución usa una base de datos temporal: no toca los datos reales.
 
@@ -250,21 +257,35 @@ Cada ejecución usa una base de datos temporal: no toca los datos reales.
 - Sesión con un token aleatorio de 256 bits en una cookie `HttpOnly`, `SameSite=Strict` y `Secure` en producción. En la base solo se guarda el hash del token. Cerrar sesión o cambiar la contraseña invalida las sesiones.
 - **Todas** las rutas `/api/admin/*` exigen sesión, y el panel no muestra datos sin autenticarse.
 - Protección **CSRF**: toda operación que modifica datos exige el encabezado `X-Requested-With` y se verifica el origen.
-- Límite de intentos de login (10 cada 15 minutos) y de solicitudes públicas (5 cada 15 minutos).
+- Límite de intentos de login (10 cada 15 minutos) y de solicitudes públicas (5 cada 15 minutos), guardado en la base de datos para que valga aunque haya varias instancias del servidor.
 - Validación de todos los datos en el servidor (además de la validación del navegador).
 - Consultas SQL parametrizadas (sin concatenar datos del usuario), lo que evita inyecciones SQL.
 - La interfaz inserta el texto con `textContent`, nunca como HTML, lo que evita XSS.
 - **Content-Security-Policy** estricta y demás cabeceras de seguridad con `helmet`.
-- Subida de fotos limitada a JPG, PNG y WEBP de hasta 6 MB, con verificación de la firma real del archivo y nombre aleatorio.
+- Subida de fotos limitada a JPG, PNG y WEBP de hasta 4 MB, con verificación de la firma real del archivo y nombre aleatorio.
 - La API pública nunca devuelve datos de clientes, pagos ni importes.
 
 ---
 
 ## 8. Despliegue en Internet
 
-SQLite guarda todo en un archivo, así que el hosting debe ofrecer **disco persistente**: si el disco se borra en cada reinicio, se pierden los datos.
+### Opción recomendada: Vercel + GitHub (despliegue automático)
 
-### Opción 1: VPS económico (control total)
+Vercel no conserva archivos entre una visita y otra, por eso los datos van en servicios externos gratuitos: **Turso** (base de datos) y **Vercel Blob** (fotos). Cada vez que se sube un cambio a la rama `main` de GitHub, Vercel publica el sitio solo.
+
+1. Subir el proyecto a un repositorio de GitHub.
+2. En Vercel: *Add New → Project*, importar el repositorio y desplegar (preset «Other»; no hace falta cambiar nada más: `vercel.json` ya lo configura).
+3. En el proyecto, pestaña **Storage**: crear una base de datos **Turso** y un **Blob** (el Blob debe ser **público**), y conectarlos al proyecto. Vercel agrega solas las variables `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` y `BLOB_READ_WRITE_TOKEN`.
+4. En **Settings → Environment Variables** agregar `ADMIN_USERNAME` y `ADMIN_PASSWORD` (mínimo 10 caracteres, con letras y números). El primer arranque con la base vacía crea ese administrador. Después de entrar al panel, borrar `ADMIN_PASSWORD`.
+5. Volver a desplegar (*Deployments → Redeploy*) para que tome las variables. El panel queda en `https://tu-proyecto.vercel.app/admin`.
+
+Las tablas se crean solas la primera vez. Notas: las fotos no pueden pesar más de 4 MB (límite de Vercel) y la base de datos y las fotos se respaldan desde los paneles de Turso y Vercel.
+
+### Alternativa: hosting con disco persistente
+
+Con un VPS, Railway, Render o Docker se puede usar el archivo SQLite local sin Turso, siempre que el hosting ofrezca **disco persistente**: si el disco se borra en cada reinicio, se pierden los datos.
+
+### Opción A: VPS económico (control total)
 1. Contratar un VPS Linux (DigitalOcean, Hetzner, Contabo, Oracle Cloud Free Tier, etc.).
 2. Instalar Node.js 22, copiar el proyecto y ejecutar `npm ci --omit=dev`.
 3. Configurar `.env` con `NODE_ENV=production` y `TRUST_PROXY=1`.
@@ -273,7 +294,7 @@ SQLite guarda todo en un archivo, así que el hosting debe ofrecer **disco persi
 6. Poner **Nginx** o **Caddy** delante, con certificado HTTPS gratuito (Let's Encrypt; Caddy lo obtiene solo).
 7. Apuntar el dominio (por ejemplo, `quintaleon.com.ar`, que se registra en NIC Argentina) al VPS.
 
-### Opción 2: Docker (Railway, Render, Fly.io o un VPS con Docker)
+### Opción B: Docker (Railway, Render, Fly.io o un VPS con Docker)
 ```bash
 docker build -t quinta-leon .
 docker run -d --name quinta-leon -p 3000:3000 \
@@ -285,7 +306,7 @@ docker exec -it quinta-leon node scripts/create-admin.js
 En Render, Railway o Fly.io hay que agregar un **volumen o disco persistente** montado en `/app/data` (y en `/app/uploads` para las fotos).
 
 ### Copias de seguridad
-Toda la información está en `data/quinta-leon.db` (y las fotos en `uploads/`). Conviene programar una copia diaria:
+Con base de datos local, toda la información está en `data/quinta-leon.db` (y las fotos en `uploads/`). Conviene programar una copia diaria:
 ```bash
 sqlite3 data/quinta-leon.db ".backup 'backup-$(date +%F).db'"
 ```

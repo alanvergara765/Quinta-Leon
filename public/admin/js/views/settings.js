@@ -50,12 +50,12 @@ async function galleryCard() {
   const fileI = h('input', { type: 'file', name: 'image', accept: 'image/jpeg,image/png,image/webp', required: true });
   const capI = input('caption', { maxlength: 160, placeholder: 'Ej.: Salón principal' });
   const form = h('form', { class: 'form-grid', novalidate: true },
-    field('Foto (JPG, PNG o WEBP, hasta 6 MB)', fileI), field('Descripción (opcional)', capI),
+    field('Foto (JPG, PNG o WEBP, hasta 4 MB)', fileI), field('Descripción (opcional)', capI),
     h('div', { class: 'span-all' }, h('button', { class: 'btn btn--accent', type: 'submit', text: 'Subir foto' })));
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!fileI.files.length) { toast('Elegí una imagen.', 'error'); return; }
-    if (fileI.files[0].size > 6 * 1024 * 1024) { toast('La imagen supera los 6 MB.', 'error'); return; }
+    if (fileI.files[0].size > 4 * 1024 * 1024) { toast('La imagen supera los 4 MB. Reducí su tamaño e intentá de nuevo.', 'error'); return; }
     const fd = new FormData(form);
     await withBusy(form.querySelector('button'), async () => {
       try { await api('/api/admin/gallery', { method: 'POST', form: fd }); toast('Foto subida.'); reload(); } catch (err) { toast(err.message, 'error'); }

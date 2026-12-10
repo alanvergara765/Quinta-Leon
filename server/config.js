@@ -9,11 +9,15 @@ module.exports = {
   root,
   port: Number(process.env.PORT) || 3000,
   isProduction: process.env.NODE_ENV === 'production',
-  databasePath: process.env.DATABASE_PATH === ':memory:' ? ':memory:' : resolve(process.env.DATABASE_PATH, './data/quinta-leon.db'),
+  // Turso (producción en Vercel) si hay TURSO_DATABASE_URL; si no, un archivo SQLite local.
+  databaseUrl: process.env.TURSO_DATABASE_URL || `file:${resolve(process.env.DATABASE_PATH, './data/quinta-leon.db')}`,
+  databaseToken: process.env.TURSO_AUTH_TOKEN || '',
+  blobToken: process.env.BLOB_READ_WRITE_TOKEN || '',
   uploadsDir: resolve(process.env.UPLOADS_DIR, './uploads'),
   timezone: process.env.APP_TIMEZONE || 'America/Argentina/Tucuman',
   sessionHours: Number(process.env.SESSION_HOURS) || 12,
-  trustProxy: process.env.TRUST_PROXY === '1',
+  // En Vercel hay siempre un proxy delante: se confía en él para obtener la IP real del visitante.
+  trustProxy: process.env.TRUST_PROXY === '1' || Boolean(process.env.VERCEL),
   adminUsername: process.env.ADMIN_USERNAME || '',
   adminPassword: process.env.ADMIN_PASSWORD || '',
 };

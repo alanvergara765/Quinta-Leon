@@ -1,6 +1,7 @@
 'use strict';
 /**
  * Crea un usuario administrador o cambia la contraseña de uno existente.
+ * Usa la base indicada en el .env (o Turso si están TURSO_DATABASE_URL y TURSO_AUTH_TOKEN).
  * Uso interactivo:   npm run create-admin
  * Uso no interactivo: npm run create-admin -- --user propietario --name "Nombre" --password "Clave123segura"
  */
@@ -29,7 +30,8 @@ function ask(rl, question, { hidden = false } = {}) {
     const username = arg('user') || await ask(rl, 'Nombre de usuario: ');
     if (!/^[a-zA-Z0-9._-]{3,40}$/.test(username || '')) throw new Error('Usuario inválido (3 a 40 caracteres: letras, números, . _ -).');
     const db = dbm.get();
-    const existing = db.prepare('SELECT id FROM users WHERE username = ?').get(username);
+    await dbm.whenReady();
+    const existing = await db.get('SELECT id FROM users WHERE username = ?', username);
     const fullName = existing ? null : (arg('name') || await ask(rl, 'Nombre completo: ') || 'Administrador');
     const password = arg('password') || await ask(rl, 'Contraseña (mín. 10 caracteres, letras y números): ', { hidden: true });
     const weak = auth.checkPasswordStrength(password);
@@ -39,11 +41,11 @@ function ask(rl, question, { hidden = false } = {}) {
       if (again !== password) throw new Error('Las contraseñas no coinciden.');
     }
     if (existing) {
-      db.prepare('UPDATE users SET password_hash = ?, active = 1 WHERE id = ?').run(auth.hashPassword(password), existing.id);
-      db.prepare('DELETE FROM sessions WHERE user_id = ?').run(existing.id);
+      await db.run('UPDATE users SET password_hash = ?, active = 1 WHERE id = ?', await auth.hashPassword(password), existing.id);
+      await db.run('DELETE FROM sessions WHERE user_id = ?', existing.id);
       console.log(`✔ Contraseña actualizada para "${username}".`);
     } else {
-      db.prepare('INSERT INTO users (username, full_name, password_hash) VALUES (?, ?, ?)').run(username, fullName, auth.hashPassword(password));
+      await db.run('INSERT INTO users (username, full_name, password_hash) VALUES (?, ?, ?)', username, fullName, await auth.hashPassword(password));
       console.log(`✔ Usuario administrador "${username}" creado.`);
     }
   } catch (e) {
@@ -51,5 +53,6 @@ function ask(rl, question, { hidden = false } = {}) {
     process.exitCode = 1;
   } finally {
     rl.close();
+    dbm.get().close();
   }
 })();

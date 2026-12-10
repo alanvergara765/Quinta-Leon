@@ -18,7 +18,7 @@ before(async () => {
   assert.equal(r.status, 200);
 });
 after(() => ctx.server.close());
-beforeEach(() => { publicRoutes.requestLimiter.clear(); adminCore.sessionRouter.loginLimiter.clear(); });
+beforeEach(async () => { await publicRoutes.requestLimiter.clear(); await adminCore.sessionRouter.loginLimiter.clear(); });
 
 async function newClient(name = 'Cliente Prueba', phone = '381 400-0000') {
   const r = await admin.post('/api/admin/clients', { full_name: name, phone });
@@ -43,7 +43,7 @@ test('las rutas administrativas exigen sesión', async () => {
 test('login: credenciales incorrectas, contraseña hasheada y cookie segura', async () => {
   const bad = await client(ctx.base).login({ username: 'propietario', password: 'incorrecta1234' });
   assert.equal(bad.status, 401);
-  const row = ctx.db.prepare('SELECT password_hash FROM users WHERE username = ?').get('propietario');
+  const row = await ctx.db.get('SELECT password_hash FROM users WHERE username = ?', 'propietario');
   assert.match(row.password_hash, /^\$2[aby]\$12\$/);
   const c = client(ctx.base);
   const ok = await c.login();
@@ -53,7 +53,7 @@ test('login: credenciales incorrectas, contraseña hasheada y cookie segura', as
   assert.match(setCookie, /SameSite=Strict/i);
   // El token no se guarda en texto plano
   const token = c.cookie.split('=')[1];
-  assert.equal(ctx.db.prepare('SELECT COUNT(*) n FROM sessions WHERE token_hash = ?').get(token).n, 0);
+  assert.equal((await ctx.db.get('SELECT COUNT(*) n FROM sessions WHERE token_hash = ?', token)).n, 0);
   // Cerrar sesión invalida el token
   await c.post('/api/auth/logout');
   assert.equal((await c.get('/api/admin/me')).status, 401);
@@ -116,7 +116,7 @@ test('validación de la solicitud pública en el servidor', async () => {
     [{ services: [9999] }, 'services'],
   ];
   for (const [patch, fieldName] of cases) {
-    publicRoutes.requestLimiter.clear();
+    await publicRoutes.requestLimiter.clear();
     const r = await anon.post('/api/public/requests', { ...validRequest(), ...patch });
     assert.equal(r.status, 400, `${JSON.stringify(patch)} → ${JSON.stringify(r.data)}`);
     assert.equal(r.data.field, fieldName, JSON.stringify(patch));
@@ -128,10 +128,10 @@ test('una solicitud NO bloquea la fecha; el campo trampa descarta bots', async (
   await anon.post('/api/public/requests', { ...validRequest(), event_date: date });
   const av = await anon.get(`/api/public/availability?month=${date.slice(0, 7)}`);
   assert.equal(av.data.occupied[date], undefined);
-  const before = ctx.db.prepare('SELECT COUNT(*) n FROM requests').get().n;
+  const before = (await ctx.db.get('SELECT COUNT(*) n FROM requests')).n;
   const bot = await anon.post('/api/public/requests', { ...validRequest(), website: 'http://spam' });
   assert.equal(bot.status, 201);
-  assert.equal(ctx.db.prepare('SELECT COUNT(*) n FROM requests').get().n, before);
+  assert.equal((await ctx.db.get('SELECT COUNT(*) n FROM requests')).n, before);
 });
 
 test('3. aprobar una solicitud crea cliente y reserva; rechazar otra', async () => {
@@ -202,10 +202,10 @@ test('4b. dos reservas en trámite pueden coexistir, pero solo una se confirma',
 test('4c. la base de datos rechaza superposiciones aunque se salteen las validaciones', async () => {
   const c = await newClient('Directo', '381 700-0006');
   const date = D(120);
-  const ins = ctx.db.prepare(`INSERT INTO events (client_id, event_type, event_date, start_time, end_time, start_at, end_at, guests, status)
-    VALUES (?, 'X', ?, '10:00', '12:00', ?, ?, 10, 'confirmada')`);
-  ins.run(c, date, `${date} 10:00`, `${date} 12:00`);
-  assert.throws(() => ins.run(c, date, `${date} 11:00`, `${date} 13:00`), /SOLAPAMIENTO_EVENTOS/);
+  const sql = `INSERT INTO events (client_id, event_type, event_date, start_time, end_time, start_at, end_at, guests, status)
+    VALUES (?, 'X', ?, '10:00', '12:00', ?, ?, 10, 'confirmada')`;
+  await ctx.db.run(sql, c, date, `${date} 10:00`, `${date} 12:00`);
+  await assert.rejects(() => ctx.db.run(sql, c, date, `${date} 11:00`, `${date} 13:00`), /SOLAPAMIENTO_EVENTOS/);
 });
 
 test('4d. margen configurable entre eventos', async () => {
@@ -414,11 +414,10 @@ test('configuración: el propietario edita los datos públicos', async () => {
 
 test('9. los datos persisten al cerrar y reabrir la base de datos', async () => {
   const id = await newClient('Persistente', '381 700-0099');
-  const file = process.env.DATABASE_PATH;
-  const reopened = dbm.open(file);
+  const reopened = await dbm.open(`file:${process.env.DATABASE_PATH}`);
   try {
-    assert.equal(reopened.prepare('SELECT full_name FROM clients WHERE id = ?').get(id).full_name, 'Persistente');
-    assert.ok(reopened.prepare('SELECT COUNT(*) n FROM payments').get().n > 0);
+    assert.equal((await reopened.get('SELECT full_name FROM clients WHERE id = ?', id)).full_name, 'Persistente');
+    assert.ok((await reopened.get('SELECT COUNT(*) n FROM payments')).n > 0);
   } finally {
     reopened.close();
   }

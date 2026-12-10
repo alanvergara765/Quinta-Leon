@@ -19,9 +19,10 @@ const { today, addDays } = require('../server/lib/time');
 const ADMIN = { username: 'propietario', password: 'ClaveDePrueba2026' };
 
 async function start() {
+  await dbm.whenReady();
   const db = dbm.get();
-  if (!db.prepare('SELECT id FROM users WHERE username = ?').get(ADMIN.username)) {
-    db.prepare('INSERT INTO users (username, full_name, password_hash) VALUES (?, ?, ?)').run(ADMIN.username, 'Propietario', auth.hashPassword(ADMIN.password));
+  if (!await db.get('SELECT id FROM users WHERE username = ?', ADMIN.username)) {
+    await db.run('INSERT INTO users (username, full_name, password_hash) VALUES (?, ?, ?)', ADMIN.username, 'Propietario', await auth.hashPassword(ADMIN.password));
   }
   const app = createApp();
   const server = await new Promise((r) => { const s = app.listen(0, () => r(s)); });

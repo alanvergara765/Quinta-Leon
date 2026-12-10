@@ -20,7 +20,7 @@ const BCRYPT_COST = 12;
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
 function hashPassword(plain) {
-  return bcrypt.hashSync(plain, BCRYPT_COST);
+  return bcrypt.hash(plain, BCRYPT_COST);
 }
 
 function checkPasswordStrength(pw) {
@@ -31,28 +31,28 @@ function checkPasswordStrength(pw) {
 }
 
 // Hash ficticio para que el tiempo de respuesta no revele si el usuario existe.
-const DUMMY_HASH = bcrypt.hashSync('usuario-inexistente-123', BCRYPT_COST);
+const DUMMY_HASH = bcrypt.hashSync('usuario-inexistente-123', BCRYPT_COST); // se calcula una vez al iniciar
 
-function verifyCredentials(username, password) {
+async function verifyCredentials(username, password) {
   const db = dbm.get();
-  const user = db.prepare('SELECT * FROM users WHERE username = ?').get(String(username || '').trim());
-  const ok = bcrypt.compareSync(String(password || ''), user ? user.password_hash : DUMMY_HASH);
+  const user = await db.get('SELECT * FROM users WHERE username = ?', String(username || '').trim());
+  const ok = await bcrypt.compare(String(password || ''), user ? user.password_hash : DUMMY_HASH);
   if (!user || !ok || !user.active) return null;
   return user;
 }
 
-function createSession(userId) {
+async function createSession(userId) {
   const db = dbm.get();
   const token = crypto.randomBytes(32).toString('base64url');
   const expiresAt = Date.now() + config.sessionHours * 3600 * 1000;
-  db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').run(sha256(token), userId, expiresAt);
-  db.prepare('UPDATE users SET last_login_at = datetime(\'now\') WHERE id = ?').run(userId);
-  db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
+  await db.run('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)', sha256(token), userId, expiresAt);
+  await db.run("UPDATE users SET last_login_at = datetime('now') WHERE id = ?", userId);
+  await db.run('DELETE FROM sessions WHERE expires_at < ?', Date.now());
   return { token, expiresAt };
 }
 
-function destroySession(token) {
-  if (token) dbm.get().prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha256(token));
+async function destroySession(token) {
+  if (token) await dbm.get().run('DELETE FROM sessions WHERE token_hash = ?', sha256(token));
 }
 
 function readCookie(req, name) {
@@ -75,16 +75,16 @@ function clearSessionCookie(res) {
 }
 
 /** Middleware: exige sesión válida. Adjunta req.user. */
-function requireAuth(req, res, next) {
+async function requireAuth(req, res, next) {
   const token = readCookie(req, COOKIE);
   if (!token) return next(new HttpError(401, 'Necesitás iniciar sesión.'));
   const db = dbm.get();
-  const row = db.prepare(`
+  const row = await db.get(`
     SELECT u.id, u.username, u.full_name, u.active, s.expires_at
     FROM sessions s JOIN users u ON u.id = s.user_id
-    WHERE s.token_hash = ?`).get(sha256(token));
+    WHERE s.token_hash = ?`, sha256(token));
   if (!row || row.expires_at < Date.now() || !row.active) {
-    if (row) destroySession(token);
+    if (row) await destroySession(token);
     clearSessionCookie(res);
     return next(new HttpError(401, 'Tu sesión expiró. Volvé a iniciar sesión.'));
   }
@@ -109,30 +109,34 @@ function requireSameOriginWrite(req, res, next) {
   return next();
 }
 
-/** Limitador simple en memoria (suficiente para un único servidor). */
-function rateLimiter({ windowMs, max, message, keyFn = (req) => req.ip }) {
-  const hits = new Map();
-  setInterval(() => {
+/**
+ * Limitador de intentos guardado en la base de datos (funciona aunque haya varias
+ * instancias del servidor, como en Vercel).
+ */
+function rateLimiter({ windowMs, max, message, name, keyFn = (req) => req.ip }) {
+  const limiter = async (req, res, next) => {
+    const db = dbm.get();
+    const key = `${name}:${keyFn(req)}`;
     const now = Date.now();
-    for (const [k, v] of hits) if (v.reset < now) hits.delete(k);
-  }, windowMs).unref();
-  const limiter = (req, res, next) => {
-    const key = keyFn(req);
-    const now = Date.now();
-    let entry = hits.get(key);
-    if (!entry || entry.reset < now) {
-      entry = { count: 0, reset: now + windowMs };
-      hits.set(key, entry);
+    const row = await db.get('SELECT count, reset_at FROM rate_limits WHERE key = ?', key);
+    let count;
+    let resetAt;
+    if (!row || row.reset_at < now) {
+      count = 1;
+      resetAt = now + windowMs;
+      await db.run('INSERT INTO rate_limits (key, count, reset_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET count = excluded.count, reset_at = excluded.reset_at', key, count, resetAt);
+    } else {
+      count = row.count + 1;
+      resetAt = row.reset_at;
+      await db.run('UPDATE rate_limits SET count = ? WHERE key = ?', count, key);
     }
-    entry.count += 1;
-    if (entry.count > max) {
-      res.set('Retry-After', String(Math.ceil((entry.reset - now) / 1000)));
+    if (count > max) {
+      res.set('Retry-After', String(Math.ceil((resetAt - now) / 1000)));
       return next(new HttpError(429, message));
     }
     return next();
   };
-  limiter.reset = (key) => hits.delete(key);
-  limiter.clear = () => hits.clear();
+  limiter.clear = () => dbm.get().run('DELETE FROM rate_limits WHERE key LIKE ?', `${name}:%`);
   return limiter;
 }
 

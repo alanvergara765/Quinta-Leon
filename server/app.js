@@ -3,6 +3,7 @@ const path = require('path');
 const express = require('express');
 const helmet = require('helmet');
 const config = require('./config');
+const dbm = require('./db');
 const auth = require('./auth');
 const { HttpError } = require('./lib/validate');
 const publicRoutes = require('./routes/public');
@@ -21,7 +22,7 @@ function createApp() {
         'default-src': ["'self'"],
         'script-src': ["'self'"],
         'style-src': ["'self'"],
-        'img-src': ["'self'", 'data:'],
+        'img-src': ["'self'", 'data:', 'https://*.public.blob.vercel-storage.com'],
         'font-src': ["'self'"],
         'frame-src': ['https://www.google.com', 'https://maps.google.com'],
         'connect-src': ["'self'"],
@@ -35,6 +36,8 @@ function createApp() {
   app.use(express.json({ limit: '200kb' }));
 
   // ---- API ----
+  // Antes de atender cualquier pedido a la API, se asegura de que la base de datos esté lista.
+  app.use('/api', (req, res, next) => { dbm.whenReady().then(() => next(), next); });
   app.use('/api', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   app.use('/api', auth.requireSameOriginWrite);
   app.use('/api/public', publicRoutes);
@@ -44,8 +47,6 @@ function createApp() {
 
   // ---- Archivos estáticos ----
   const pub = path.join(config.root, 'public');
-  app.use('/fonts/cormorant', express.static(path.join(config.root, 'node_modules/@fontsource/cormorant-garamond/files'), { maxAge: '30d', immutable: true }));
-  app.use('/fonts/inter', express.static(path.join(config.root, 'node_modules/@fontsource/inter/files'), { maxAge: '30d', immutable: true }));
   app.use('/uploads', express.static(config.uploadsDir, {
     maxAge: '7d', dotfiles: 'deny', index: false,
     setHeaders: (res) => res.set('X-Content-Type-Options', 'nosniff'),
@@ -62,11 +63,11 @@ function createApp() {
     }
     if (err && err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Los datos enviados no son válidos.' });
     if (err && err.type === 'entity.too.large') return res.status(413).json({ error: 'Los datos enviados son demasiado grandes.' });
+    if (err && String(err.message).includes('SOLAPAMIENTO_EVENTOS')) {
+      return res.status(409).json({ error: 'El horario se superpone con otra reserva confirmada.' });
+    }
     if (err && err.code && String(err.code).startsWith('SQLITE_CONSTRAINT')) {
-      if (String(err.message).includes('SOLAPAMIENTO_EVENTOS')) {
-        return res.status(409).json({ error: 'El horario se superpone con otra reserva confirmada.' });
-      }
-      if (err.code === 'SQLITE_CONSTRAINT_FOREIGNKEY') {
+      if (String(err.message).includes('FOREIGN KEY')) {
         return res.status(409).json({ error: 'No se puede completar la operación porque hay datos relacionados.' });
       }
       return res.status(400).json({ error: 'Los datos no cumplen las reglas de la base de datos.' });
