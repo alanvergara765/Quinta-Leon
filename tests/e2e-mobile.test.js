@@ -103,3 +103,34 @@ test('10. flujo completo desde un celular', { skip: !playwright && 'Playwright n
   assert.deepEqual(errors, [], 'sin errores de JavaScript');
   await context.close();
 });
+
+test('modo claro / oscuro: sigue al sistema, se elige con el botón y se recuerda en sitio y panel', { skip: !playwright && 'Playwright no está instalado' }, async () => {
+  const dark = await browser.newContext({ ...playwright.devices['iPhone 13'], colorScheme: 'dark' });
+  const p0 = await dark.newPage();
+  await p0.goto(ctx.base);
+  assert.equal(await p0.getAttribute('html', 'data-theme'), 'dark', 'sin elección, sigue al sistema');
+  await dark.close();
+
+  const context = await browser.newContext({ ...playwright.devices['iPhone 13'], colorScheme: 'light' });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(ctx.base);
+  assert.equal(await page.getAttribute('html', 'data-theme'), 'light');
+  const btn = page.locator('.topbar [data-theme-toggle]');
+  assert.ok(await btn.isVisible(), 'el botón se ve arriba a la derecha en el celular');
+  await btn.click();
+  assert.equal(await page.getAttribute('html', 'data-theme'), 'dark');
+  assert.equal(await btn.getAttribute('aria-label'), 'Cambiar a modo claro');
+  const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  assert.notEqual(bg, 'rgb(255, 253, 249)', 'el fondo cambia a oscuro');
+  await noHorizontalOverflow(page, 'sitio en modo oscuro');
+  await page.reload();
+  assert.equal(await page.getAttribute('html', 'data-theme'), 'dark', 'se recuerda al recargar');
+  await page.goto(ctx.base + '/admin');
+  assert.equal(await page.getAttribute('html', 'data-theme'), 'dark', 'el panel usa la misma elección');
+  await page.locator('.login [data-theme-toggle]').click();
+  assert.equal(await page.getAttribute('html', 'data-theme'), 'light');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

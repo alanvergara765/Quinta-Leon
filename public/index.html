@@ -6,9 +6,11 @@
   <title>Quinta León · Salón de fiestas en Famaillá, Tucumán</title>
   <meta name="description" content="Quinta León, salón de fiestas en Famaillá, Tucumán. Consultá fechas disponibles y solicitá tu evento online.">
   <meta name="theme-color" content="#16120e">
+  <meta name="color-scheme" content="light dark">
   <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/fonts.css">
   <link rel="stylesheet" href="/css/site.css">
+  <script src="/js/theme.js"></script>
   <script src="/js/site.js" defer></script>
 </head>
 <body>
@@ -20,9 +22,6 @@
         <span class="brand__mark" aria-hidden="true">QL</span>
         <span class="brand__name" data-setting="business_name">Quinta León</span>
       </a>
-      <button class="nav-toggle" id="navToggle" aria-expanded="false" aria-controls="mainNav">
-        <span class="sr-only">Abrir menú</span><span class="nav-toggle__bar"></span>
-      </button>
       <nav id="mainNav" class="nav" aria-label="Secciones">
         <a href="#nosotros">Nosotros</a>
         <a href="#galeria">Galería</a>
@@ -31,6 +30,15 @@
         <a href="#contacto">Contacto</a>
         <a href="#solicitar" class="btn btn--gold btn--sm">Solicitar evento</a>
       </nav>
+      <div class="topbar__actions">
+        <button class="theme-toggle" type="button" data-theme-toggle aria-label="Cambiar a modo oscuro" title="Cambiar a modo oscuro">
+          <svg class="theme-toggle__moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z"/></svg>
+          <svg class="theme-toggle__sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>
+        </button>
+        <button class="nav-toggle" id="navToggle" aria-expanded="false" aria-controls="mainNav">
+          <span class="sr-only">Abrir menú</span><span class="nav-toggle__bar"></span>
+        </button>
+      </div>
     </div>
   </header>
 

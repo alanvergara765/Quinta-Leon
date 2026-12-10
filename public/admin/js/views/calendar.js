@@ -120,7 +120,7 @@ export async function render(root, { query }) {
     body,
     h('div', { class: 'cal-legend' }, Object.keys(STATUS).map((k) => badge(k)),
       h('span', { class: 'badge', style: { border: '1px dashed var(--line-2)', color: 'var(--neutral)' }, text: 'Solicitud web (no bloquea)' }),
-      h('span', { class: 'badge', style: { background: 'repeating-linear-gradient(135deg,#fff,#fff 4px,#f3dedb 4px,#f3dedb 6px)', color: 'var(--text)' }, text: 'Día bloqueado' })),
+      h('span', { class: 'badge', style: { background: 'repeating-linear-gradient(135deg,var(--surface),var(--surface) 4px,var(--stripe) 4px,var(--stripe) 6px)', color: 'var(--text)' }, text: 'Día bloqueado' })),
   );
   await load();
 }

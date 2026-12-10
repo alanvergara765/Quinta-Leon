@@ -6,9 +6,11 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Panel · Quinta León</title>
   <meta name="theme-color" content="#16120e">
+  <meta name="color-scheme" content="light dark">
   <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/fonts.css">
   <link rel="stylesheet" href="/admin/css/admin.css">
+  <script src="/js/theme.js"></script>
   <script type="module" src="/admin/js/app.js"></script>
 </head>
 <body>
@@ -17,6 +19,10 @@
 
   <!-- Inicio de sesión -->
   <section class="login" id="login" hidden>
+    <button class="theme-toggle theme-toggle--float" type="button" data-theme-toggle aria-label="Cambiar a modo oscuro" title="Cambiar a modo oscuro">
+      <svg class="theme-toggle__moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z"/></svg>
+      <svg class="theme-toggle__sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>
+    </button>
     <form class="login__card" id="loginForm" novalidate>
       <div class="login__brand"><span class="brand__mark">QL</span><div><strong>Quinta León</strong><small>Panel administrativo</small></div></div>
       <h1>Iniciar sesión</h1>
@@ -52,7 +58,13 @@
       <header class="topbar">
         <button class="icon-btn menu-btn" id="menuBtn" aria-label="Abrir menú" aria-expanded="false" aria-controls="sidebar">☰</button>
         <h1 class="topbar__title" id="pageTitle">Inicio</h1>
-        <span class="topbar__user" id="userName"></span>
+        <div class="topbar__end">
+          <span class="topbar__user" id="userName"></span>
+          <button class="theme-toggle" type="button" data-theme-toggle aria-label="Cambiar a modo oscuro" title="Cambiar a modo oscuro">
+            <svg class="theme-toggle__moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z"/></svg>
+            <svg class="theme-toggle__sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>
+          </button>
+        </div>
       </header>
       <main class="view" id="view" tabindex="-1"></main>
     </div>
