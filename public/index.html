@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quinta León · Salón de fiestas en Famaillá, Tucumán</title>
+  <meta name="description" content="Quinta León, salón de fiestas en Famaillá, Tucumán. Consultá fechas disponibles y solicitá tu evento online.">
+  <meta name="theme-color" content="#16120e">
+  <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/fonts.css">
+  <link rel="stylesheet" href="/css/site.css">
+  <script src="/js/site.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Saltar al contenido</a>
+
+  <header class="topbar" id="topbar">
+    <div class="wrap topbar__inner">
+      <a href="#inicio" class="brand" aria-label="Quinta León, inicio">
+        <span class="brand__mark" aria-hidden="true">QL</span>
+        <span class="brand__name" data-setting="business_name">Quinta León</span>
+      </a>
+      <button class="nav-toggle" id="navToggle" aria-expanded="false" aria-controls="mainNav">
+        <span class="sr-only">Abrir menú</span><span class="nav-toggle__bar"></span>
+      </button>
+      <nav id="mainNav" class="nav" aria-label="Secciones">
+        <a href="#nosotros">Nosotros</a>
+        <a href="#galeria">Galería</a>
+        <a href="#servicios">Servicios</a>
+        <a href="#disponibilidad">Disponibilidad</a>
+        <a href="#contacto">Contacto</a>
+        <a href="#solicitar" class="btn btn--gold btn--sm">Solicitar evento</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- INICIO -->
+    <section class="hero" id="inicio">
+      <div class="wrap hero__grid">
+        <div class="hero__text">
+          <p class="eyebrow" data-setting="city">Famaillá, Tucumán</p>
+          <h1 class="hero__title"><span data-setting="business_name">Quinta León</span></h1>
+          <p class="hero__lead" data-setting="tagline">Salón de fiestas en Famaillá, Tucumán</p>
+          <div class="hero__actions">
+            <a href="#disponibilidad" class="btn btn--gold">Consultar fechas libres</a>
+            <a href="#solicitar" class="btn btn--ghost">Solicitar un evento</a>
+          </div>
+        </div>
+        <figure class="hero__media">
+          <img src="/img/provisional/foto-1.svg" alt="Imagen provisional del salón" id="heroImg" width="800" height="600">
+          <figcaption class="tag-provisional" id="heroTag">Imagen provisional</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- NOSOTROS -->
+    <section class="section" id="nosotros">
+      <div class="wrap about">
+        <div>
+          <p class="eyebrow">Nosotros</p>
+          <h2 class="section__title">Un lugar para celebrar</h2>
+          <div class="about__text" id="aboutText"></div>
+        </div>
+        <dl class="facts" id="facts">
+          <div class="fact"><dt>Ubicación</dt><dd data-fact="location">—</dd></div>
+          <div class="fact"><dt>Capacidad</dt><dd data-fact="capacity">—</dd></div>
+          <div class="fact"><dt>Atención</dt><dd data-fact="opening_hours">—</dd></div>
+          <div class="fact"><dt>Eventos</dt><dd data-fact="event_types">—</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <!-- GALERÍA -->
+    <section class="section section--dark" id="galeria">
+      <div class="wrap">
+        <p class="eyebrow">Galería</p>
+        <h2 class="section__title">Nuestras instalaciones</h2>
+        <p class="section__note" id="galleryNote" hidden>Las imágenes de esta sección son provisionales y se reemplazarán por fotografías reales del salón.</p>
+        <div class="gallery" id="gallery" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- SERVICIOS -->
+    <section class="section" id="servicios">
+      <div class="wrap">
+        <p class="eyebrow">Servicios</p>
+        <h2 class="section__title">Lo que podés sumar a tu evento</h2>
+        <p class="section__note" id="servicesNote" hidden>Los servicios marcados como «ejemplo» son datos de demostración: el salón publicará su lista definitiva.</p>
+        <div class="services" id="services"><p class="muted">Cargando servicios…</p></div>
+        <p class="muted small">Los precios se informan en el presupuesto según la fecha, la cantidad de invitados y los servicios elegidos.</p>
+      </div>
+    </section>
+
+    <!-- DISPONIBILIDAD -->
+    <section class="section section--cream" id="disponibilidad">
+      <div class="wrap availability">
+        <div class="availability__intro">
+          <p class="eyebrow">Disponibilidad</p>
+          <h2 class="section__title">Consultá fechas libres</h2>
+          <p>Las fechas marcadas como <strong>reservadas</strong> ya tienen un evento confirmado. Tocá una fecha disponible para solicitarla.</p>
+          <ul class="legend">
+            <li><span class="dot dot--free"></span>Disponible</li>
+            <li><span class="dot dot--partial"></span>Reservado en parte del día</li>
+            <li><span class="dot dot--busy"></span>Reservado</li>
+          </ul>
+          <p class="muted small">Enviar una solicitud no reserva la fecha: la reserva se confirma cuando el salón la aprueba y se acuerda la seña.</p>
+        </div>
+        <div class="cal" id="publicCal">
+          <div class="cal__head">
+            <button class="cal__nav" id="calPrev" aria-label="Mes anterior">‹</button>
+            <h3 class="cal__title" id="calTitle" aria-live="polite">—</h3>
+            <button class="cal__nav" id="calNext" aria-label="Mes siguiente">›</button>
+          </div>
+          <div class="cal__dow" aria-hidden="true"><span>Lu</span><span>Ma</span><span>Mi</span><span>Ju</span><span>Vi</span><span>Sá</span><span>Do</span></div>
+          <div class="cal__grid" id="calGrid" role="grid" aria-labelledby="calTitle"></div>
+          <p class="cal__detail" id="calDetail" aria-live="polite"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SOLICITAR -->
+    <section class="section" id="solicitar">
+      <div class="wrap narrow">
+        <p class="eyebrow">Solicitar evento</p>
+        <h2 class="section__title">Contanos sobre tu celebración</h2>
+        <p>Completá el formulario y te contactaremos para enviarte un presupuesto. Los campos con <span class="req">*</span> son obligatorios.</p>
+
+        <form class="form" id="requestForm" novalidate>
+          <div class="form__grid">
+            <label class="field">
+              <span>Nombre y apellido <span class="req">*</span></span>
+              <input name="full_name" autocomplete="name" required minlength="3" maxlength="120">
+            </label>
+            <label class="field">
+              <span>Teléfono de contacto <span class="req">*</span></span>
+              <input name="phone" type="tel" autocomplete="tel" inputmode="tel" required placeholder="Ej.: 381 555-1234" maxlength="30">
+            </label>
+            <label class="field">
+              <span>Correo electrónico <small>(opcional)</small></span>
+              <input name="email" type="email" autocomplete="email" maxlength="120">
+            </label>
+            <label class="field">
+              <span>Tipo de evento <span class="req">*</span></span>
+              <select name="event_type" id="eventTypeSelect" required><option value="">Elegí una opción</option></select>
+            </label>
+            <label class="field">
+              <span>Fecha solicitada <span class="req">*</span></span>
+              <input name="event_date" type="date" id="reqDate" required>
+              <small class="field__hint" id="dateHint"></small>
+            </label>
+            <div class="field-row">
+              <label class="field">
+                <span>Hora de inicio <span class="req">*</span></span>
+                <input name="start_time" type="time" required value="21:00">
+              </label>
+              <label class="field">
+                <span>Duración <span class="req">*</span></span>
+                <select name="duration_hours" required>
+                  <option value="3">3 horas</option><option value="4">4 horas</option><option value="5">5 horas</option>
+                  <option value="6" selected>6 horas</option><option value="7">7 horas</option><option value="8">8 horas</option>
+                  <option value="10">10 horas</option><option value="12">12 horas</option>
+                </select>
+              </label>
+            </div>
+            <label class="field">
+              <span>Cantidad aproximada de invitados <span class="req">*</span></span>
+              <input name="guests" type="number" min="1" max="5000" inputmode="numeric" required>
+            </label>
+          </div>
+
+          <fieldset class="field">
+            <legend>Servicios que te interesan</legend>
+            <div class="checks" id="serviceChecks"><p class="muted small">Cargando…</p></div>
+          </fieldset>
+
+          <label class="field">
+            <span>Comentarios adicionales</span>
+            <textarea name="comments" rows="4" maxlength="1500" placeholder="Temática, necesidades especiales, consultas…"></textarea>
+          </label>
+
+          <!-- Campo trampa para bots: no completar -->
+          <div class="hp" aria-hidden="true"><label>Sitio web <input name="website" tabindex="-1" autocomplete="off"></label></div>
+
+          <div class="form__error" id="formError" role="alert" hidden></div>
+          <button class="btn btn--gold btn--block" type="submit" id="submitBtn">Enviar solicitud</button>
+          <p class="muted small center">Tus datos solo se usan para responder tu consulta.</p>
+        </form>
+
+        <div class="success" id="formSuccess" hidden tabindex="-1">
+          <div class="success__icon" aria-hidden="true">✓</div>
+          <h3>¡Solicitud enviada!</h3>
+          <p>Recibimos tu consulta <strong id="successRef"></strong>. Te vamos a contactar a la brevedad para enviarte el presupuesto.</p>
+          <p class="muted small">Recordá que la fecha queda reservada recién cuando el salón confirma la reserva.</p>
+          <button class="btn btn--ghost-dark" id="newRequest" type="button">Enviar otra solicitud</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- CONTACTO -->
+    <section class="section section--dark" id="contacto">
+      <div class="wrap contact">
+        <div>
+          <p class="eyebrow">Contacto</p>
+          <h2 class="section__title">Hablemos</h2>
+          <ul class="contact__list" id="contactList"></ul>
+        </div>
+        <div class="contact__map" id="contactMap"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap footer__inner">
+      <p>© <span id="year"></span> <span data-setting="business_name">Quinta León</span> · <span data-setting="city">Famaillá, Tucumán</span></p>
+      <a href="/admin" class="footer__admin">Acceso administración</a>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

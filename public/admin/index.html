@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Panel · Quinta León</title>
+  <meta name="theme-color" content="#16120e">
+  <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/fonts.css">
+  <link rel="stylesheet" href="/admin/css/admin.css">
+  <script type="module" src="/admin/js/app.js"></script>
+</head>
+<body>
+  <!-- Pantalla de carga inicial -->
+  <div class="boot" id="boot"><div class="spinner" aria-label="Cargando"></div></div>
+
+  <!-- Inicio de sesión -->
+  <section class="login" id="login" hidden>
+    <form class="login__card" id="loginForm" novalidate>
+      <div class="login__brand"><span class="brand__mark">QL</span><div><strong>Quinta León</strong><small>Panel administrativo</small></div></div>
+      <h1>Iniciar sesión</h1>
+      <label class="field"><span>Usuario</span><input name="username" autocomplete="username" required autofocus></label>
+      <label class="field"><span>Contraseña</span><input name="password" type="password" autocomplete="current-password" required></label>
+      <div class="alert alert--error" id="loginError" role="alert" hidden></div>
+      <button class="btn btn--primary btn--block" type="submit">Ingresar</button>
+      <a class="login__back" href="/">← Volver al sitio</a>
+    </form>
+  </section>
+
+  <!-- Aplicación -->
+  <div class="app" id="app" hidden>
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar__brand"><span class="brand__mark">QL</span><div><strong>Quinta León</strong><small>Gestión</small></div></div>
+      <nav class="sidebar__nav" id="sideNav" aria-label="Módulos">
+        <a href="#/" data-route="dashboard"><span class="ico">◧</span>Inicio</a>
+        <a href="#/solicitudes" data-route="solicitudes"><span class="ico">✉</span>Solicitudes <span class="pill" id="navPending" hidden></span></a>
+        <a href="#/reservas" data-route="reservas"><span class="ico">★</span>Reservas</a>
+        <a href="#/calendario" data-route="calendario"><span class="ico">▦</span>Calendario</a>
+        <a href="#/clientes" data-route="clientes"><span class="ico">☺</span>Clientes</a>
+        <a href="#/finanzas" data-route="finanzas"><span class="ico">$</span>Pagos y finanzas</a>
+        <a href="#/servicios" data-route="servicios"><span class="ico">✦</span>Servicios</a>
+        <a href="#/configuracion" data-route="configuracion"><span class="ico">⚙</span>Configuración</a>
+      </nav>
+      <div class="sidebar__foot">
+        <a href="/" target="_blank" rel="noopener">Ver sitio público ↗</a>
+        <button class="linklike" id="logoutBtn" type="button">Cerrar sesión</button>
+      </div>
+    </aside>
+    <div class="scrim" id="scrim" hidden></div>
+    <div class="main">
+      <header class="topbar">
+        <button class="icon-btn menu-btn" id="menuBtn" aria-label="Abrir menú" aria-expanded="false" aria-controls="sidebar">☰</button>
+        <h1 class="topbar__title" id="pageTitle">Inicio</h1>
+        <span class="topbar__user" id="userName"></span>
+      </header>
+      <main class="view" id="view" tabindex="-1"></main>
+    </div>
+  </div>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <div id="modalRoot"></div>
+</body>
+</html>
