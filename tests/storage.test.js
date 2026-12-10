@@ -19,3 +19,10 @@ test('storage: solo BLOB_STORE_ID (OIDC) activa Vercel Blob', () => {
   assert.equal(load({ BLOB_STORE_ID: 'store_abc' }).useBlob(), true);
   load({});
 });
+
+test('storage: con BLOB_STORE_ID pasa el storeId y el token OIDC de la petición', () => {
+  const s = load({ BLOB_STORE_ID: 'store_abc' });
+  assert.deepEqual(s.blobAuth('oidc123'), { storeId: 'store_abc', oidcToken: 'oidc123' });
+  assert.deepEqual(load({ BLOB_READ_WRITE_TOKEN: 'tok', BLOB_STORE_ID: 'store_abc' }).blobAuth('oidc123'), { token: 'tok' });
+  load({});
+});

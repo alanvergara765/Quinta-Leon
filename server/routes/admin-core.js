@@ -255,7 +255,7 @@ router.post('/gallery', (req, res, next) => {
       if (!req.file) throw v.bad('Elegí una imagen.');
       if (!storage.looksLikeImage(req.file.buffer)) throw v.bad('El archivo no es una imagen válida.');
       const caption = v.str(req.body.caption, 'La descripción', { max: 160 });
-      const saved = await storage.save(req.file.buffer, req.file.mimetype);
+      const saved = await storage.save(req.file.buffer, req.file.mimetype, { oidcToken: req.get('x-vercel-oidc-token') });
       const order = (await db().get('SELECT COALESCE(MAX(sort_order),0)+1 n FROM gallery_images')).n;
       const info = await db().run('INSERT INTO gallery_images (url, storage_key, caption, sort_order) VALUES (?, ?, ?, ?)', saved.url, saved.key, caption, order);
       res.status(201).json({ image: { id: info.lastInsertRowid, url: saved.url, caption } });
@@ -277,7 +277,7 @@ router.delete('/gallery/:id', async (req, res) => {
   const img = await db().get('SELECT storage_key FROM gallery_images WHERE id = ?', id);
   if (!img) throw new v.HttpError(404, 'La imagen no existe.');
   await db().run('DELETE FROM gallery_images WHERE id = ?', id);
-  await storage.remove(img.storage_key);
+  await storage.remove(img.storage_key, { oidcToken: req.get('x-vercel-oidc-token') });
   res.json({ ok: true });
 });
 
