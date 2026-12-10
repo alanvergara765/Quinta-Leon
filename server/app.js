@@ -6,6 +6,7 @@ const config = require('./config');
 const dbm = require('./db');
 const auth = require('./auth');
 const { HttpError } = require('./lib/validate');
+const storage = require('./lib/storage');
 const publicRoutes = require('./routes/public');
 const adminCore = require('./routes/admin-core');
 const adminEvents = require('./routes/admin-events');
@@ -51,6 +52,8 @@ function createApp() {
     maxAge: '7d', dotfiles: 'deny', index: false,
     setHeaders: (res) => res.set('X-Content-Type-Options', 'nosniff'),
   }));
+  // Fotos guardadas en un Vercel Blob privado (ver server/lib/storage.js)
+  app.get('/media/galeria/:file', storage.serveMedia);
   app.use(express.static(pub, { extensions: ['html'], index: 'index.html' }));
   app.get(['/admin', '/admin/*splat'], (req, res) => res.sendFile(path.join(pub, 'admin', 'index.html')));
   app.use((req, res) => res.status(404).sendFile(path.join(pub, '404.html')));

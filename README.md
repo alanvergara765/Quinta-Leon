@@ -277,7 +277,7 @@ Vercel no conserva archivos entre una visita y otra, por eso los datos van en se
 
 1. Subir el proyecto a un repositorio de GitHub.
 2. En Vercel: *Add New → Project*, importar el repositorio y desplegar (preset «Other»; no hace falta cambiar nada más: `vercel.json` ya lo configura).
-3. En el proyecto, pestaña **Storage**: crear una base de datos **Turso** y un **Blob** (el Blob debe ser **público**), y conectarlos al proyecto. Vercel agrega solas las variables `TURSO_DATABASE_URL` y `TURSO_AUTH_TOKEN`, y las del Blob (`BLOB_READ_WRITE_TOKEN`, o bien `BLOB_STORE_ID` en los Blob nuevos).
+3. En el proyecto, pestaña **Storage**: crear una base de datos **Turso** y un **Blob** (el Blob puede ser público o privado: si es privado, el sitio entrega las fotos en `/media/...`), y conectarlos al proyecto. Vercel agrega solas las variables `TURSO_DATABASE_URL` y `TURSO_AUTH_TOKEN`, y las del Blob (`BLOB_READ_WRITE_TOKEN`, o bien `BLOB_STORE_ID` en los Blob nuevos).
 4. En **Settings → Environment Variables** agregar `ADMIN_USERNAME` y `ADMIN_PASSWORD` (mínimo 10 caracteres, con letras y números). El primer arranque con la base vacía crea ese administrador. Después de entrar al panel, borrar `ADMIN_PASSWORD`.
 5. Volver a desplegar (*Deployments → Redeploy*) para que tome las variables. El panel queda en `https://tu-proyecto.vercel.app/admin`.
 
