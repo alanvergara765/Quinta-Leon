@@ -203,7 +203,8 @@ Para desarrollo, `npm run dev` reinicia el servidor automáticamente cuando se m
 | `NODE_ENV` | `development` | En `production` las cookies se marcan como seguras (requiere HTTPS). |
 | `DATABASE_PATH` | `./data/quinta-leon.db` | Archivo de la base de datos SQLite local. |
 | `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` | vacío | Base de datos en la nube (Turso). Si están, se usan en lugar del archivo local. En Vercel las agrega la integración. |
-| `BLOB_READ_WRITE_TOKEN` | vacío | Fotos en Vercel Blob. Si está vacío, se guardan en `UPLOADS_DIR`. |
+| `BLOB_READ_WRITE_TOKEN` | vacío | Fotos en Vercel Blob (token explícito). |
+| `BLOB_STORE_ID` | vacío | Fotos en Vercel Blob sin token: en Vercel la librería se autentica sola (OIDC). Si ambas están vacías, las fotos se guardan en `UPLOADS_DIR`. |
 | `UPLOADS_DIR` | `./uploads` | Carpeta de las fotos subidas. |
 | `APP_TIMEZONE` | `America/Argentina/Tucuman` | Zona horaria para calcular «hoy» y los próximos eventos. |
 | `SESSION_HOURS` | `12` | Duración de la sesión del panel. |
@@ -275,7 +276,7 @@ Vercel no conserva archivos entre una visita y otra, por eso los datos van en se
 
 1. Subir el proyecto a un repositorio de GitHub.
 2. En Vercel: *Add New → Project*, importar el repositorio y desplegar (preset «Other»; no hace falta cambiar nada más: `vercel.json` ya lo configura).
-3. En el proyecto, pestaña **Storage**: crear una base de datos **Turso** y un **Blob** (el Blob debe ser **público**), y conectarlos al proyecto. Vercel agrega solas las variables `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` y `BLOB_READ_WRITE_TOKEN`.
+3. En el proyecto, pestaña **Storage**: crear una base de datos **Turso** y un **Blob** (el Blob debe ser **público**), y conectarlos al proyecto. Vercel agrega solas las variables `TURSO_DATABASE_URL` y `TURSO_AUTH_TOKEN`, y las del Blob (`BLOB_READ_WRITE_TOKEN`, o bien `BLOB_STORE_ID` en los Blob nuevos).
 4. En **Settings → Environment Variables** agregar `ADMIN_USERNAME` y `ADMIN_PASSWORD` (mínimo 10 caracteres, con letras y números). El primer arranque con la base vacía crea ese administrador. Después de entrar al panel, borrar `ADMIN_PASSWORD`.
 5. Volver a desplegar (*Deployments → Redeploy*) para que tome las variables. El panel queda en `https://tu-proyecto.vercel.app/admin`.
 

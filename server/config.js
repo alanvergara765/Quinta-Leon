@@ -13,6 +13,8 @@ module.exports = {
   databaseUrl: process.env.TURSO_DATABASE_URL || `file:${resolve(process.env.DATABASE_PATH, './data/quinta-leon.db')}`,
   databaseToken: process.env.TURSO_AUTH_TOKEN || '',
   blobToken: process.env.BLOB_READ_WRITE_TOKEN || '',
+  // Vercel Blob también puede autenticar sin token (OIDC) cuando existe BLOB_STORE_ID.
+  blobStoreId: process.env.BLOB_STORE_ID || '',
   uploadsDir: resolve(process.env.UPLOADS_DIR, './uploads'),
   timezone: process.env.APP_TIMEZONE || 'America/Argentina/Tucuman',
   sessionHours: Number(process.env.SESSION_HOURS) || 12,
