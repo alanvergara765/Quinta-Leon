@@ -1,4 +1,4 @@
-import { $, api, toast, h, errorBox, loading, setBusinessTimeZone } from './core.js';
+import { $, api, toast, h, errorBox, loading, setBusinessTimeZone, setPermissions, can } from './core.js';
 import * as dashboard from './views/dashboard.js';
 import * as requests from './views/requests.js';
 import * as events from './views/events.js';
@@ -9,6 +9,9 @@ import * as services from './views/services.js';
 import * as settings from './views/settings.js';
 import * as documents from './views/documents.js';
 import * as help from './views/help.js';
+
+// Pantallas que solo tienen sentido con cierto permiso
+const ROUTE_PERMS = [[/^\/reservas\/nueva$/, 'create'], [/^\/reservas\/\d+\/editar$/, 'edit']];
 
 const ROUTES = [
   [/^\/?$/, 'dashboard', dashboard.render],
@@ -47,6 +50,14 @@ async function route() {
     const m = path.match(re);
     if (!m) continue;
     document.querySelectorAll('#sideNav a').forEach((a) => a.classList.toggle('is-active', a.dataset.route === name));
+    const need = ROUTE_PERMS.find(([r]) => r.test(path));
+    if (need && !can(need[1])) {
+      view.replaceChildren(h('div', { class: 'empty' }, h('div', { class: 'empty__icon', text: '🔒' }),
+        h('strong', { text: 'Tu usuario no tiene permiso para hacer esto' }),
+        h('p', { text: 'Podés ver la información, pero no cargar ni modificar datos. Si lo necesitás, pedile al administrador que te dé el permiso.' }),
+        h('a', { class: 'btn', href: '#/', text: 'Volver al inicio' })));
+      return;
+    }
     view.replaceChildren(loading());
     try {
       await fn(view, { id: m[1] ? Number(m[1]) : null, pid: m[2] ? Number(m[2]) : null, query, path });
@@ -73,8 +84,40 @@ export async function refreshPendingBadge() {
 }
 
 /* ---------------- Sesión ---------------- */
+/* ---------------- Permisos y tiempo de acceso ---------------- */
+const PERM_LABELS = { create: 'crear', edit: 'modificar', delete: 'borrar', admin: 'configurar' };
+let accessTimer = null;
+
+function remainingText(ms) {
+  const min = Math.max(1, Math.ceil(ms / 60000));
+  const hh = Math.floor(min / 60);
+  const mm = min % 60;
+  return hh ? `${hh} h${mm ? ` ${mm} min` : ''}` : `${mm} min`;
+}
+
+function renderAccessBar() {
+  const bar = $('#accessBar');
+  const u = currentUser;
+  if (!u) { bar.hidden = true; return; }
+  const perms = u.permissions || [];
+  const parts = [];
+  if (!perms.length) parts.push(h('strong', { text: 'Modo solo lectura: ' }), 'podés ver todo el panel, pero no cambiar nada.');
+  else if (perms.length < 4) parts.push(h('strong', { text: 'Acceso limitado: ' }), `podés ver todo y ${perms.map((p) => PERM_LABELS[p]).join(', ').replace(/, ([^,]*)$/, ' y $1')}.`);
+  if (u.access_expires_at) {
+    const left = u.access_expires_at - Date.now();
+    if (left <= 0) { showLogin('El tiempo de acceso de tu usuario terminó.'); return; }
+    const at = new Date(u.access_expires_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+    parts.push(parts.length ? ' ' : '', h('strong', { text: 'Acceso temporal: ' }), `termina en ${remainingText(left)} (a las ${at}).`);
+  }
+  bar.replaceChildren(...parts);
+  bar.hidden = !parts.length;
+}
+
 function showLogin(message) {
+  clearInterval(accessTimer);
+  setPermissions([]);
   currentUser = null;
+  renderAccessBar();
   $('#boot').hidden = true;
   $('#app').hidden = true;
   $('#login').hidden = false;
@@ -86,6 +129,10 @@ function showLogin(message) {
 
 function showApp(user) {
   currentUser = user;
+  setPermissions(user.permissions);
+  renderAccessBar();
+  clearInterval(accessTimer);
+  if (user.access_expires_at) accessTimer = setInterval(renderAccessBar, 15000);
   $('#boot').hidden = true;
   $('#login').hidden = true;
   $('#app').hidden = false;

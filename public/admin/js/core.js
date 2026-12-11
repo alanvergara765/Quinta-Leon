@@ -16,10 +16,18 @@ const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 
 const DOW = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 
 /* ---------------- DOM ---------------- */
+/* ---------------- Permisos del usuario ----------------
+ * El servidor es quien controla de verdad; acá solo se ocultan los botones que el usuario no puede usar.
+ */
+let permissions = new Set();
+export const setPermissions = (list) => { permissions = new Set(list || []); };
+export const can = (p) => permissions.has(p);
+
 export function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
     if (v === null || v === undefined || v === false) continue;
+    if (k === 'perm') { if (!can(v)) el.hidden = true; continue; }
     if (k === 'class') el.className = v;
     else if (k === 'text') el.textContent = v;
     else if (k === 'style' && typeof v === 'object') {

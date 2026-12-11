@@ -37,7 +37,7 @@ export async function renderList(root, { query }) {
     const { clients } = await api(`/api/admin/clients?q=${encodeURIComponent(q)}`);
     if (!clients.length) {
       box.replaceChildren(q ? empty('Sin resultados', `No se encontraron clientes para "${q}".`)
-        : empty('Todavía no hay clientes', 'Se crean al aprobar solicitudes o podés cargarlos a mano.', h('button', { class: 'btn btn--sm', text: 'Nuevo cliente', onclick: add })));
+        : empty('Todavía no hay clientes', 'Se crean al aprobar solicitudes o podés cargarlos a mano.', h('button', { perm: 'create', class: 'btn btn--sm', text: 'Nuevo cliente', onclick: add })));
       return;
     }
     box.replaceChildren(h('div', { class: 'table-wrap' }, h('table', { class: 'table table--cards' },
@@ -55,7 +55,7 @@ export async function renderList(root, { query }) {
       h('div', { class: 'search' }, h('input', { class: 'input', type: 'search', placeholder: 'Buscar por nombre o teléfono…', value: q, 'aria-label': 'Buscar clientes',
         oninput: debounce((e) => { q = e.target.value.trim(); load(); }) })),
       h('span', { class: 'spacer' }),
-      h('button', { class: 'btn btn--primary', text: '+ Nuevo cliente', onclick: add })),
+      h('button', { perm: 'create', class: 'btn btn--primary', text: '+ Nuevo cliente', onclick: add })),
     box);
   await load();
 }
@@ -72,9 +72,9 @@ export async function renderDetail(root, { id }) {
       h('div', {}, h('a', { href: '#/clientes', class: 'small', text: '← Clientes' }), h('h2', { style: { fontSize: '1.4rem', margin: '.2rem 0' }, text: c.full_name }),
         h('p', { text: `Cliente desde ${dateTime(c.created_at).slice(0, 10)}` })),
       h('div', { class: 'toolbar', style: { margin: 0 } },
-        h('a', { class: 'btn btn--primary', href: `#/reservas/nueva?client=${c.id}`, text: '+ Nueva reserva' }),
-        h('button', { class: 'btn', text: 'Editar', onclick: () => clientDialog(c, reload) }),
-        !c.events.length ? h('button', { class: 'btn btn--ghost', text: 'Eliminar', onclick: async () => {
+        h('a', { perm: 'create', class: 'btn btn--primary', href: `#/reservas/nueva?client=${c.id}`, text: '+ Nueva reserva' }),
+        h('button', { perm: 'edit', class: 'btn', text: 'Editar', onclick: () => clientDialog(c, reload) }),
+        !c.events.length ? h('button', { perm: 'delete', class: 'btn btn--ghost', text: 'Eliminar', onclick: async () => {
           if (!await confirmDialog({ title: 'Eliminar cliente', message: `¿Eliminar a ${c.full_name}? Esta acción no se puede deshacer.`, confirmText: 'Eliminar', danger: true })) return;
           try { await api(`/api/admin/clients/${c.id}`, { method: 'DELETE' }); toast('Cliente eliminado.'); location.hash = '#/clientes'; } catch (err) { toast(err.message, 'error'); }
         } }) : null)),

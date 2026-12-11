@@ -260,6 +260,8 @@ Cada ejecución usa una base de datos temporal: no toca los datos reales.
 - Contraseñas con **bcrypt** (costo 12) y comparación en tiempo constante, que no revela si el usuario existe.
 - Sesión con un token aleatorio de 256 bits en una cookie `HttpOnly`, `SameSite=Strict` y `Secure` en producción. En la base solo se guarda el hash del token. Cerrar sesión o cambiar la contraseña invalida las sesiones.
 - **Todas** las rutas `/api/admin/*` exigen sesión, y el panel no muestra datos sin autenticarse.
+- **Permisos por usuario**: ver es siempre posible; crear, modificar, borrar y configuración (sitio, fotos y usuarios) se otorgan por separado. El servidor controla cada operación (responde 403 si falta el permiso) y el panel oculta los botones que no se pueden usar.
+- **Acceso temporal**: un usuario puede tener acceso de 1 minuto a 24 horas. Al vencer, se cierra su sesión y no puede volver a entrar hasta que un administrador lo renueve. Siempre queda al menos un usuario permanente con permiso de configuración.
 - Protección **CSRF**: toda operación que modifica datos exige el encabezado `X-Requested-With` y se verifica el origen.
 - Límite de intentos de login (10 cada 15 minutos) y de solicitudes públicas (5 cada 15 minutos), guardado en la base de datos para que valga aunque haya varias instancias del servidor.
 - Validación de todos los datos en el servidor (además de la validación del navegador).

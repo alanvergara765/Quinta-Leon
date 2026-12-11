@@ -26,6 +26,8 @@ CREATE TABLE IF NOT EXISTS users (
   full_name     TEXT NOT NULL,
   password_hash TEXT NOT NULL,
   active        INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
+  permissions   TEXT NOT NULL DEFAULT 'create,edit,delete,admin',
+  expires_at    INTEGER,
   created_at    TEXT NOT NULL DEFAULT (datetime('now')),
   last_login_at TEXT
 );
@@ -208,7 +210,7 @@ const DEFAULT_SETTINGS = {
   min_gap_hours: '0',
 };
 
-const SCHEMA_VERSION = '2';
+const SCHEMA_VERSION = '3';
 
 /**
  * Envoltura asíncrona sobre @libsql/client (SQLite local o Turso en la nube).
@@ -287,6 +289,10 @@ async function ensureSchema(db) {
 
   const fresh = current === null;
   await db.exec(SCHEMA);
+  // Versión 3: permisos y vencimiento de acceso por usuario (bases creadas antes)
+  const userCols = (await db.all('PRAGMA table_info(users)')).map((c) => c.name);
+  if (!userCols.includes('permissions')) await db.run("ALTER TABLE users ADD COLUMN permissions TEXT NOT NULL DEFAULT 'create,edit,delete,admin'");
+  if (!userCols.includes('expires_at')) await db.run('ALTER TABLE users ADD COLUMN expires_at INTEGER');
   for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) {
     await db.run('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)', k, v);
   }
@@ -326,7 +332,7 @@ async function bootstrapAdmin(db) {
     const hash = await auth.hashPassword(config.adminPassword);
     const user = await db.get('SELECT id FROM users WHERE username = ?', config.adminUsername);
     if (user) {
-      await db.run('UPDATE users SET password_hash = ?, active = 1 WHERE id = ?', hash, user.id);
+      await db.run("UPDATE users SET password_hash = ?, active = 1, permissions = 'create,edit,delete,admin', expires_at = NULL WHERE id = ?", hash, user.id);
       await db.run('DELETE FROM sessions WHERE user_id = ?', user.id);
       console.log(`Clave del usuario "${config.adminUsername}" restablecida.`);
     } else {

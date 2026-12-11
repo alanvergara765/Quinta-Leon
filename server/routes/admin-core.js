@@ -12,6 +12,12 @@ const { parseClientInput } = require('../lib/events');
 
 const db = () => dbm.get();
 
+const publicUser = (u) => ({
+  id: u.id, username: u.username, full_name: u.full_name,
+  permissions: Array.isArray(u.permissions) ? u.permissions : auth.parsePermissions(u.permissions),
+  access_expires_at: u.access_expires_at !== undefined ? u.access_expires_at : (u.expires_at == null ? null : Number(u.expires_at)),
+});
+
 /* ------------------------------ Sesión (público) ------------------------------ */
 
 const sessionRouter = express.Router();
@@ -28,9 +34,10 @@ sessionRouter.post('/login', loginLimiter, async (req, res) => {
   if (!username || !password) throw v.bad('Ingresá usuario y contraseña.');
   const user = await auth.verifyCredentials(username, password);
   if (!user) throw new v.HttpError(401, 'Usuario o contraseña incorrectos.');
-  const { token, expiresAt } = await auth.createSession(user.id);
+  if (auth.isExpired(user)) throw new v.HttpError(401, 'El tiempo de acceso de este usuario terminó. Pedile al administrador que lo renueve.');
+  const { token, expiresAt } = await auth.createSession(user.id, user.expires_at);
   auth.setSessionCookie(res, token, expiresAt);
-  res.json({ user: { id: user.id, username: user.username, full_name: user.full_name }, timezone: config.timezone });
+  res.json({ user: publicUser(user), timezone: config.timezone });
 });
 
 sessionRouter.post('/logout', async (req, res) => {
@@ -45,7 +52,7 @@ sessionRouter.loginLimiter = loginLimiter;
 
 const router = express.Router();
 
-router.get('/me', (req, res) => res.json({ user: req.user, timezone: config.timezone }));
+router.get('/me', (req, res) => res.json({ user: publicUser(req.user), timezone: config.timezone }));
 
 /* Clientes */
 
@@ -191,29 +198,103 @@ router.put('/settings', async (req, res) => {
 
 /* Usuarios administradores */
 
+const USER_COLS = 'id, username, full_name, active, permissions, expires_at, created_at, last_login_at';
+const userOut = (u) => ({ ...u, permissions: auth.parsePermissions(u.permissions), expires_at: u.expires_at == null ? null : Number(u.expires_at) });
+
 router.get('/users', async (req, res) => {
-  res.json({ users: await db().all('SELECT id, username, full_name, active, created_at, last_login_at FROM users ORDER BY id') });
+  const rows = await db().all(`SELECT ${USER_COLS}, (SELECT COUNT(*) FROM payments p WHERE p.created_by = users.id) AS payments_count FROM users ORDER BY id`);
+  res.json({ users: rows.map(userOut), now: Date.now() });
 });
+
+/** Lee permisos y vencimiento enviados desde el panel. access_minutes vacío o 0 = acceso permanente. */
+function parseAccess(b) {
+  const perms = Array.isArray(b.permissions) ? b.permissions : [];
+  if (perms.some((p) => !auth.PERMISSIONS.includes(p))) throw v.bad('Hay un permiso no válido.', 'permissions');
+  const permissions = auth.PERMISSIONS.filter((p) => perms.includes(p)).join(',');
+  let minutes = null;
+  if (b.temporary) {
+    minutes = Number(b.access_minutes);
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > auth.MAX_ACCESS_MINUTES) {
+      throw v.bad('El tiempo de acceso debe ser de 1 minuto a 24 horas.', 'access_minutes');
+    }
+  }
+  return { permissions, expiresAt: minutes ? Date.now() + minutes * 60 * 1000 : null };
+}
+
+/** Debe quedar siempre al menos un usuario activo, permanente y con acceso a la configuración. */
+async function assertAdminRemains(tx) {
+  const rows = await tx.all('SELECT permissions FROM users WHERE active = 1 AND expires_at IS NULL');
+  if (!rows.some((r) => auth.parsePermissions(r.permissions).includes('admin'))) {
+    throw v.bad('Tiene que quedar al menos un usuario activo, permanente y con permiso de configuración.');
+  }
+}
 
 router.post('/users', async (req, res) => {
   const b = req.body || {};
-  const username = v.str(b.username, 'El usuario', { required: true, min: 3, max: 40 });
-  if (!/^[a-zA-Z0-9._-]+$/.test(username)) throw v.bad('El usuario solo puede tener letras, números, punto, guion y guion bajo.');
-  const fullName = v.str(b.full_name, 'El nombre', { required: true, max: 80 });
-  const weak = auth.checkPasswordStrength(b.password);
-  if (weak) throw v.bad(weak);
+  const username = v.str(b.username, 'El usuario', { required: true, min: 3, max: 40, field: 'username' });
+  if (!/^[a-zA-Z0-9._-]+$/.test(username)) throw v.bad('El usuario solo puede tener letras, números, punto, guion y guion bajo.', 'username');
+  const fullName = v.str(b.full_name, 'El nombre', { required: true, max: 80, field: 'full_name' });
+  const { permissions, expiresAt } = parseAccess(b);
+  const weak = expiresAt ? auth.checkTemporaryPassword(b.password) : auth.checkPasswordStrength(b.password);
+  if (weak) throw v.bad(weak, 'password');
   if (await db().get('SELECT id FROM users WHERE username = ?', username)) throw new v.HttpError(409, 'Ese nombre de usuario ya existe.');
-  const info = await db().run('INSERT INTO users (username, full_name, password_hash) VALUES (?, ?, ?)', username, fullName, await auth.hashPassword(b.password));
-  res.status(201).json({ user: { id: info.lastInsertRowid, username, full_name: fullName } });
+  const info = await db().run('INSERT INTO users (username, full_name, password_hash, permissions, expires_at) VALUES (?, ?, ?, ?, ?)',
+    username, fullName, await auth.hashPassword(b.password), permissions, expiresAt);
+  res.status(201).json({ user: userOut(await db().get(`SELECT ${USER_COLS} FROM users WHERE id = ?`, info.lastInsertRowid)) });
+});
+
+/** Cambia permisos y tiempo de acceso (y, opcionalmente, la contraseña) de otro usuario. */
+router.put('/users/:id', async (req, res) => {
+  const id = v.id(req.params.id, 'El usuario');
+  if (id === req.user.id) throw v.bad('No podés cambiar los permisos de tu propio usuario.');
+  const b = req.body || {};
+  const user = await db().get(`SELECT ${USER_COLS} FROM users WHERE id = ?`, id);
+  if (!user) throw new v.HttpError(404, 'El usuario no existe.');
+  const fullName = v.str(b.full_name, 'El nombre', { required: true, max: 80, field: 'full_name' });
+  const { permissions, expiresAt } = parseAccess(b);
+  let hash = null;
+  if (b.password) {
+    const weak = expiresAt ? auth.checkTemporaryPassword(b.password) : auth.checkPasswordStrength(b.password);
+    if (weak) throw v.bad(weak, 'password');
+    hash = await auth.hashPassword(b.password);
+  } else if (!expiresAt && user.expires_at != null) {
+    // Pasar de temporal a permanente exige una contraseña segura nueva
+    throw v.bad('Para hacer permanente un usuario temporal, poné una contraseña nueva (10 caracteres o más, con letras y números).', 'password');
+  }
+  await db().transaction(async (tx) => {
+    await tx.run('UPDATE users SET full_name = ?, permissions = ?, expires_at = ?, password_hash = COALESCE(?, password_hash) WHERE id = ?',
+      fullName, permissions, expiresAt, hash, id);
+    await assertAdminRemains(tx);
+    // Las sesiones abiertas se cierran para que los cambios se apliquen enseguida
+    await tx.run('DELETE FROM sessions WHERE user_id = ?', id);
+  });
+  res.json({ user: userOut(await db().get(`SELECT ${USER_COLS} FROM users WHERE id = ?`, id)) });
 });
 
 router.put('/users/:id/active', async (req, res) => {
   const id = v.id(req.params.id, 'El usuario');
   if (id === req.user.id) throw v.bad('No podés desactivar tu propio usuario.');
   const active = req.body && req.body.active ? 1 : 0;
-  const info = await db().run('UPDATE users SET active = ? WHERE id = ?', active, id);
-  if (!info.changes) throw new v.HttpError(404, 'El usuario no existe.');
-  if (!active) await db().run('DELETE FROM sessions WHERE user_id = ?', id);
+  await db().transaction(async (tx) => {
+    const info = await tx.run('UPDATE users SET active = ? WHERE id = ?', active, id);
+    if (!info.changes) throw new v.HttpError(404, 'El usuario no existe.');
+    if (!active) {
+      await assertAdminRemains(tx);
+      await tx.run('DELETE FROM sessions WHERE user_id = ?', id);
+    }
+  });
+  res.json({ ok: true });
+});
+
+/** Borra un usuario (por ejemplo, uno temporal que ya no se usa). Los pagos que cargó quedan registrados. */
+router.delete('/users/:id', async (req, res) => {
+  const id = v.id(req.params.id, 'El usuario');
+  if (id === req.user.id) throw v.bad('No podés borrar tu propio usuario.');
+  await db().transaction(async (tx) => {
+    const info = await tx.run('DELETE FROM users WHERE id = ?', id);
+    if (!info.changes) throw new v.HttpError(404, 'El usuario no existe.');
+    await assertAdminRemains(tx);
+  });
   res.json({ ok: true });
 });
 

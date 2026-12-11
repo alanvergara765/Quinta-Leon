@@ -44,7 +44,7 @@ export async function render(root) {
   };
   root.replaceChildren(h('div', { class: 'stack' },
     h('div', { class: 'page-head' }, h('p', { text: 'Servicios que ofrece el salón. Los activos se muestran en la web y se pueden asignar a las reservas.' }),
-      h('button', { class: 'btn btn--primary', text: '+ Nuevo servicio', onclick: () => serviceDialog(null, reload) })),
+      h('button', { perm: 'create', class: 'btn btn--primary', text: '+ Nuevo servicio', onclick: () => serviceDialog(null, reload) })),
     anyDemo ? h('div', { class: 'alert alert--warn' }, h('strong', { text: 'Hay servicios de demostración' }),
       'Los servicios marcados como "demo" son ejemplos: editalos con los servicios reales de Quinta León (y desmarcá "Dato de demostración"), o desactivalos.') : null,
     h('div', { class: 'card' }, services.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'table table--cards' },
@@ -56,9 +56,9 @@ export async function render(root) {
         h('td', { 'data-label': 'Usado en', class: 'num', text: `${s.usage_count} reserva(s)` }),
         h('td', {}, s.active ? h('span', { class: 'badge st-confirmada', text: 'Activo' }) : h('span', { class: 'badge badge--off', text: 'Inactivo' })),
         h('td', { class: 'right nowrap' },
-          h('button', { class: 'btn btn--sm btn--ghost', text: 'Editar', onclick: () => serviceDialog(s, reload) }),
-          h('button', { class: 'btn btn--sm btn--ghost', text: s.active ? 'Desactivar' : 'Activar', onclick: () => toggle(s) }),
-          !s.usage_count ? h('button', { class: 'btn btn--sm btn--ghost', text: 'Eliminar', onclick: async () => {
+          h('button', { perm: 'edit', class: 'btn btn--sm btn--ghost', text: 'Editar', onclick: () => serviceDialog(s, reload) }),
+          h('button', { perm: 'edit', class: 'btn btn--sm btn--ghost', text: s.active ? 'Desactivar' : 'Activar', onclick: () => toggle(s) }),
+          !s.usage_count ? h('button', { perm: 'delete', class: 'btn btn--sm btn--ghost', text: 'Eliminar', onclick: async () => {
             if (!await confirmDialog({ title: 'Eliminar servicio', message: `¿Eliminar "${s.name}"?`, confirmText: 'Eliminar', danger: true })) return;
             try { await api(`/api/admin/services/${s.id}`, { method: 'DELETE' }); toast('Servicio eliminado.'); reload(); } catch (err) { toast(err.message, 'error'); }
           } }) : null)))))) : empty('No hay servicios', 'Agregá los servicios que ofrece el salón.')),

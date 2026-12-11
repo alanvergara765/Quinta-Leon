@@ -62,7 +62,7 @@ export async function render(root, { query }) {
         h('div', { class: 'cal-cell__head' },
           h('span', { class: 'cal-num', text: dayNum }),
           isWeek ? h('span', { class: 'small muted', text: `${DOW[(utc(d).getUTCDay() + 6) % 7]}${blocked ? ' · bloqueada' : ''}` }) : null,
-          h('a', { class: 'cal-add', href: `#/reservas/nueva?date=${d}`, title: 'Nueva reserva en esta fecha', 'aria-label': `Nueva reserva el ${dateLong(d)}`, text: '+' })),
+          h('a', { perm: 'create', class: 'cal-add', href: `#/reservas/nueva?date=${d}`, title: 'Nueva reserva en esta fecha', 'aria-label': `Nueva reserva el ${dateLong(d)}`, text: '+' })),
         all.slice(0, max).map((it) => (it.t === 'e' ? eventChip(it.e, isWeek) : requestChip(it.r, isWeek))),
         all.length > max ? h('button', { class: 'cal-ev cal-more', style: { borderLeft: 0, background: 'none' }, text: `+${all.length - max} más`, onclick: () => { state.mode = 'week'; state.anchor = d; load(); } }) : null));
     }

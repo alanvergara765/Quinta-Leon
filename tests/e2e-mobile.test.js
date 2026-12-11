@@ -257,3 +257,60 @@ test('hoja para proveedores sin importes y ayuda del panel', { skip: !playwright
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('usuario temporal de solo lectura: se crea desde el panel y entra sin poder cambiar nada', { skip: !playwright && 'Playwright no está instalado' }, async () => {
+  const api = client(ctx.base);
+  await api.login(ADMIN);
+  const c = (await api.post('/api/admin/clients', { full_name: 'Cliente Visible', phone: '381 555-7070' })).data.client;
+  const ev = (await api.post('/api/admin/events', { client_id: c.id, event_type: 'Cumpleaños', event_date: addDays(today(), 50),
+    start_time: '13:00', end_time: '17:00', guests: 40, total_price: '200000', status: 'confirmada' })).data.event;
+
+  const context = await browser.newContext({ ...playwright.devices['iPhone 13'] });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const login = async (u, p) => {
+    await page.goto(`${ctx.base}/admin`);
+    await page.fill('input[name=username]', u);
+    await page.fill('input[name=password]', p);
+    await page.click('button[type=submit]');
+    await page.waitForSelector('#app:not([hidden])');
+  };
+  await login(ADMIN.username, ADMIN.password);
+  await page.goto(`${ctx.base}/admin#/configuracion`);
+  await page.click('button:has-text("+ Nuevo usuario")');
+  await page.fill('#userForm input[name=full_name]', 'Pepito');
+  await page.fill('#userForm input[name=username]', 'pepito');
+  await page.click('#userForm .chip:has-text("Solo ver")');
+  await page.click('#userForm .chip:has-text("2 h")');
+  await page.fill('#userForm input[name=password]', '12345');
+  await noHorizontalOverflow(page, 'diálogo de usuario');
+  await page.click('.modal button:has-text("Crear usuario")');
+  await page.waitForSelector('.user-row:has-text("pepito")');
+  const rowText = await page.textContent('.user-row:has-text("pepito")');
+  assert.match(rowText, /Solo ver/);
+  assert.match(rowText, /Temporal · (1 h 59 min|2 h)/);
+  await page.click('#menuBtn');
+  await page.click('#logoutBtn');
+
+  // Entra Pepito
+  await login('pepito', '12345');
+  const bar = await page.textContent('#accessBar');
+  assert.match(bar, /Modo solo lectura/);
+  assert.match(bar, /Acceso temporal: termina en (1 h 59 min|2 h)/);
+  await page.goto(`${ctx.base}/admin#/reservas/${ev.id}`);
+  await page.waitForSelector('text=Cliente Visible');
+  for (const label of ['Editar', 'Cambiar estado', 'Cancelar reserva', '+ Registrar pago']) {
+    assert.equal(await page.isVisible(`.view button:text-is("${label}"), .view a:text-is("${label}")`), false, label);
+  }
+  assert.equal(await page.isVisible('.view a:has-text("Presupuesto")'), true);
+  await page.goto(`${ctx.base}/admin#/reservas/nueva`);
+  await page.waitForSelector('text=no tiene permiso');
+  await page.goto(`${ctx.base}/admin#/configuracion`);
+  await page.waitForSelector('.user-row');
+  assert.equal(await page.isVisible('button:has-text("+ Nuevo usuario")'), false);
+  assert.equal(await page.isVisible('button:has-text("Guardar datos del negocio")'), false);
+  assert.equal(await page.isDisabled('input[name=business_name]'), true);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

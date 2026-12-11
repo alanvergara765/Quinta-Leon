@@ -43,7 +43,7 @@ function createApp() {
   app.use('/api', auth.requireSameOriginWrite);
   app.use('/api/public', publicRoutes);
   app.use('/api/auth', adminCore.sessionRouter);
-  app.use('/api/admin', auth.requireAuth, adminCore.router, adminEvents);
+  app.use('/api/admin', auth.requireAuth, auth.requirePermission, adminCore.router, adminEvents);
   app.use('/api', (req, res, next) => next(new HttpError(404, 'Recurso no encontrado.')));
 
   // ---- Archivos estáticos ----

@@ -43,7 +43,7 @@ export async function renderList(root, { query }) {
 
   root.replaceChildren(
     h('div', { class: 'page-head' }, h('p', { text: 'Todas las reservas del salón, con su estado y situación de pago.' }),
-      h('a', { class: 'btn btn--primary', href: '#/reservas/nueva', text: '+ Nueva reserva' })),
+      h('a', { perm: 'create', class: 'btn btn--primary', href: '#/reservas/nueva', text: '+ Nueva reserva' })),
     h('div', { class: 'toolbar' }, seg, statusSel, search, bal),
     tableBox,
   );
@@ -79,10 +79,10 @@ export async function renderDetail(root, { id }) {
     } }),
     h('a', { class: 'btn', href: `#/reservas/${e.id}/presupuesto`, text: 'Presupuesto' }),
     h('a', { class: 'btn', href: `#/reservas/${e.id}/proveedores`, text: 'Hoja para proveedores' }),
-    h('a', { class: 'btn', href: `#/reservas/${e.id}/editar`, text: 'Editar' }),
-    h('button', { class: 'btn', text: 'Cambiar estado', onclick: () => statusDialog(e, reload) }),
-    e.status !== 'cancelada' ? h('button', { class: 'btn btn--danger', text: 'Cancelar reserva', onclick: () => cancelEvent(e, reload) }) : null,
-    !e.payments.length ? h('button', {
+    h('a', { perm: 'edit', class: 'btn', href: `#/reservas/${e.id}/editar`, text: 'Editar' }),
+    h('button', { perm: 'edit', class: 'btn', text: 'Cambiar estado', onclick: () => statusDialog(e, reload) }),
+    e.status !== 'cancelada' ? h('button', { perm: 'edit', class: 'btn btn--danger', text: 'Cancelar reserva', onclick: () => cancelEvent(e, reload) }) : null,
+    !e.payments.length ? h('button', { perm: 'delete',
       class: 'btn btn--ghost', text: 'Eliminar',
       onclick: async () => {
         if (!await confirmDialog({ title: 'Eliminar reserva', message: 'La reserva se eliminará definitivamente. Si solo querés darla de baja, usá "Cancelar reserva".', confirmText: 'Eliminar', danger: true })) return;
@@ -98,7 +98,7 @@ export async function renderDetail(root, { id }) {
   }
   if (e.status === 'sena_pendiente' && e.paid_cents > 0) {
     alerts.push(h('div', { class: 'alert alert--info' }, h('strong', { text: 'Ya se registró un pago' }), 'Si corresponde, confirmá la reserva para bloquear la fecha.',
-      h('div', { style: { marginTop: '.5rem' } }, h('button', { class: 'btn btn--sm btn--ok', text: 'Confirmar reserva', onclick: () => setStatus(e, 'confirmada', reload) }))));
+      h('div', { style: { marginTop: '.5rem' } }, h('button', { perm: 'edit', class: 'btn btn--sm btn--ok', text: 'Confirmar reserva', onclick: () => setStatus(e, 'confirmada', reload) }))));
   }
 
   const services = e.services.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'table' },
@@ -120,8 +120,8 @@ export async function renderDetail(root, { id }) {
       h('td', { 'data-label': 'Importe', class: `num right ${p.amount_cents < 0 ? 'money-due' : ''}`, text: money(p.amount_cents) }),
       h('td', { class: 'right nowrap' },
         h('a', { class: 'btn btn--sm btn--ghost', href: `#/reservas/${e.id}/recibo/${p.id}`, text: p.amount_cents < 0 ? 'Comprobante' : 'Recibo', 'aria-label': `Recibo del pago del ${dateShort(p.payment_date)}` }),
-        h('button', { class: 'btn btn--sm btn--ghost', text: 'Editar', onclick: () => paymentDialog(e, reload, p) }),
-        h('button', { class: 'btn btn--sm btn--ghost', text: 'Borrar', 'aria-label': `Borrar pago del ${dateShort(p.payment_date)}`,
+        h('button', { perm: 'edit', class: 'btn btn--sm btn--ghost', text: 'Editar', onclick: () => paymentDialog(e, reload, p) }),
+        h('button', { perm: 'delete', class: 'btn btn--sm btn--ghost', text: 'Borrar', 'aria-label': `Borrar pago del ${dateShort(p.payment_date)}`,
           onclick: async () => {
             if (!await confirmDialog({ title: 'Borrar pago', message: `¿Borrar el pago de ${money(p.amount_cents)} del ${dateShort(p.payment_date)}? Usalo solo para corregir errores de carga.`, confirmText: 'Borrar', danger: true })) return;
             try { await api(`/api/admin/payments/${p.id}`, { method: 'DELETE' }); toast('Pago borrado.'); reload(); } catch (err) { toast(err.message, 'error'); }
@@ -153,7 +153,7 @@ export async function renderDetail(root, { id }) {
             waAnchor(e.client_phone) ? [' · ', waAnchor(e.client_phone)] : null),
           h('dt', { text: 'Correo' }), h('dd', {}, e.client_email ? h('a', { href: `mailto:${e.client_email}`, text: e.client_email }) : '—'))))),
     h('div', { class: 'card' }, h('div', { class: 'card__head' }, h('h2', { text: 'Pagos' }),
-      h('button', { class: 'btn btn--accent', text: '+ Registrar pago', onclick: () => paymentDialog(e, reload) })),
+      h('button', { perm: 'create', class: 'btn btn--accent', text: '+ Registrar pago', onclick: () => paymentDialog(e, reload) })),
       h('div', { class: 'card__body' },
         h('div', { class: 'money-summary' },
           h('div', {}, h('span', { text: 'Precio total' }), h('strong', { text: money(e.total_cents) })),

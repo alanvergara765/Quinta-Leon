@@ -23,6 +23,26 @@ function hashPassword(plain) {
   return bcrypt.hash(plain, BCRYPT_COST);
 }
 
+/**
+ * Permisos del panel. Ver es siempre posible; el resto se otorga por usuario.
+ *  create: crear reservas, clientes, pagos, servicios y aprobar solicitudes.
+ *  edit:   modificar datos, cambiar estados, cancelar, rechazar.
+ *  delete: borrar registros.
+ *  admin:  configuración del sitio, galería y usuarios del panel.
+ */
+const PERMISSIONS = ['create', 'edit', 'delete', 'admin'];
+const ALL_PERMISSIONS = PERMISSIONS.join(',');
+const parsePermissions = (s) => String(s || '').split(',').map((x) => x.trim()).filter((x) => PERMISSIONS.includes(x));
+/** Acceso temporal: como máximo 24 horas. */
+const MAX_ACCESS_MINUTES = 24 * 60;
+
+/** Usuarios temporales: contraseña simple permitida (mínimo 5 caracteres), porque su acceso vence solo. */
+function checkTemporaryPassword(pw) {
+  if (typeof pw !== 'string' || pw.length < 5) return 'La contraseña debe tener al menos 5 caracteres.';
+  if (pw.length > 128) return 'La contraseña es demasiado larga.';
+  return null;
+}
+
 function checkPasswordStrength(pw) {
   if (typeof pw !== 'string' || pw.length < 10) return 'La contraseña debe tener al menos 10 caracteres.';
   if (pw.length > 128) return 'La contraseña es demasiado larga.';
@@ -41,10 +61,14 @@ async function verifyCredentials(username, password) {
   return user;
 }
 
-async function createSession(userId) {
+const isExpired = (user) => user.expires_at != null && Number(user.expires_at) <= Date.now();
+
+async function createSession(userId, userExpiresAt = null) {
   const db = dbm.get();
   const token = crypto.randomBytes(32).toString('base64url');
-  const expiresAt = Date.now() + config.sessionHours * 3600 * 1000;
+  // La sesión nunca dura más que el acceso del usuario
+  let expiresAt = Date.now() + config.sessionHours * 3600 * 1000;
+  if (userExpiresAt != null) expiresAt = Math.min(expiresAt, Number(userExpiresAt));
   await db.run('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)', sha256(token), userId, expiresAt);
   await db.run("UPDATE users SET last_login_at = datetime('now') WHERE id = ?", userId);
   await db.run('DELETE FROM sessions WHERE expires_at < ?', Date.now());
@@ -80,16 +104,45 @@ async function requireAuth(req, res, next) {
   if (!token) return next(new HttpError(401, 'Necesitás iniciar sesión.'));
   const db = dbm.get();
   const row = await db.get(`
-    SELECT u.id, u.username, u.full_name, u.active, s.expires_at
+    SELECT u.id, u.username, u.full_name, u.active, u.permissions, u.expires_at AS user_expires_at, s.expires_at
     FROM sessions s JOIN users u ON u.id = s.user_id
     WHERE s.token_hash = ?`, sha256(token));
-  if (!row || row.expires_at < Date.now() || !row.active) {
+  const accessOver = row && row.user_expires_at != null && Number(row.user_expires_at) <= Date.now();
+  if (!row || row.expires_at < Date.now() || !row.active || accessOver) {
     if (row) await destroySession(token);
     clearSessionCookie(res);
-    return next(new HttpError(401, 'Tu sesión expiró. Volvé a iniciar sesión.'));
+    return next(new HttpError(401, accessOver ? 'El tiempo de acceso de tu usuario terminó.' : 'Tu sesión expiró. Volvé a iniciar sesión.'));
   }
-  req.user = { id: row.id, username: row.username, full_name: row.full_name };
+  req.user = {
+    id: row.id, username: row.username, full_name: row.full_name,
+    permissions: parsePermissions(row.permissions),
+    access_expires_at: row.user_expires_at == null ? null : Number(row.user_expires_at),
+  };
   req.sessionToken = token;
+  return next();
+}
+
+/** Qué permiso exige cada operación del panel (las consultas no exigen ninguno). */
+function requiredPermission(method, path) {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(method)) return null;
+  if (path === '/me/password') return null; // cada uno puede cambiar su propia contraseña
+  if (/^\/(users|settings|gallery)(\/|$)/.test(path)) return 'admin';
+  if (method === 'DELETE') return 'delete';
+  if (method === 'POST' && /^\/(clients|events|services|events\/\d+\/payments|requests\/\d+\/approve)$/.test(path)) return 'create';
+  return 'edit';
+}
+
+const PERMISSION_DENIED = {
+  create: 'Tu usuario no tiene permiso para crear registros.',
+  edit: 'Tu usuario no tiene permiso para modificar datos.',
+  delete: 'Tu usuario no tiene permiso para borrar.',
+  admin: 'Tu usuario no tiene permiso para cambiar la configuración ni los usuarios.',
+};
+
+/** Middleware: controla el permiso del usuario según la operación. Va después de requireAuth. */
+function requirePermission(req, res, next) {
+  const need = requiredPermission(req.method, req.path);
+  if (need && !req.user.permissions.includes(need)) return next(new HttpError(403, PERMISSION_DENIED[need]));
   return next();
 }
 
@@ -141,6 +194,7 @@ function rateLimiter({ windowMs, max, message, name, keyFn = (req) => req.ip }) 
 }
 
 module.exports = {
+  PERMISSIONS, ALL_PERMISSIONS, MAX_ACCESS_MINUTES, parsePermissions, isExpired, requiredPermission, requirePermission, checkTemporaryPassword,
   COOKIE, hashPassword, checkPasswordStrength, verifyCredentials, createSession, destroySession,
   readCookie, setSessionCookie, clearSessionCookie, requireAuth, requireSameOriginWrite, rateLimiter,
 };
