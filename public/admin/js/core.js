@@ -100,9 +100,17 @@ export function dateChip(iso) {
   const [, m, d] = iso.split('-').map(Number);
   return h('div', { class: 'date-chip' }, h('b', { text: d }), h('small', { text: MONTHS[m - 1].slice(0, 3) }));
 }
+/* La fecha de "hoy" es la del salón (zona horaria del servidor), no la del dispositivo:
+   así un pago cargado a la noche desde un equipo con otra zona horaria no queda "en el futuro". */
+let businessTimeZone = 'America/Argentina/Tucuman';
+export function setBusinessTimeZone(tz) { if (tz) businessTimeZone = tz; }
 export function todayLocal() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: businessTimeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  } catch {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
 }
 
 /* ---------------- Componentes ---------------- */

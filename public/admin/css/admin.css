@@ -395,3 +395,61 @@ table.table { width: 100%; border-collapse: collapse; font-size: .9rem; }
   .chart__val { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* ---------- Documentos imprimibles: presupuesto y recibo ----------
+   La hoja es siempre clara (papel), también en modo oscuro. */
+.doc-page { display: grid; gap: 1rem; justify-items: center; }
+.doc-toolbar { width: min(820px, 100%); display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.doc-toolbar .spacer { flex: 1; }
+.doc-toolbar__hint { flex-basis: 100%; margin: 0; }
+.doc { --d-ink: #1d1914; --d-text: #3a332b; --d-muted: #6f675c; --d-line: #e2dbcf; --d-gold: #a57c34;
+  width: min(820px, 100%); background: #fff; color: var(--d-text); border: 1px solid var(--line); border-radius: 6px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .12); padding: clamp(1.2rem, 4vw, 2.6rem); font-size: .93rem; line-height: 1.5; color-scheme: light; }
+.doc h3 { font-size: .72rem; text-transform: uppercase; letter-spacing: .12em; color: var(--d-gold); margin: 0 0 .4rem; font-weight: 700; }
+.doc p { margin: 0 0 .2rem; }
+.doc__head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; padding-bottom: 1rem; border-bottom: 2px solid var(--d-ink); }
+.doc__brand { display: flex; gap: .8rem; align-items: flex-start; min-width: 0; flex: 1 1 280px; }
+.doc__mark { flex: none; width: 46px; height: 46px; border-radius: 10px; background: #16120e; color: #d6b062; display: grid; place-items: center;
+  font-family: var(--serif); font-size: 1.3rem; font-weight: 600; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.doc__name { display: block; font-family: var(--serif); font-size: 1.7rem; line-height: 1.1; color: var(--d-ink); font-weight: 600; }
+.doc__tag { color: var(--d-muted); }
+.doc__contact { color: var(--d-muted); font-size: .82rem; margin-top: .2rem; }
+.doc__meta { text-align: right; font-size: .88rem; color: var(--d-muted); }
+.doc__meta strong { color: var(--d-ink); }
+.doc__title { font-size: 1.25rem; font-weight: 700; color: var(--d-ink); text-transform: uppercase; letter-spacing: .06em; }
+.doc__void { margin-top: 1rem; padding: .6rem .9rem; border: 2px solid #b3362a; color: #b3362a; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; text-align: center; }
+.doc__cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; margin: 1.3rem 0; }
+.doc__lead { font-size: 1.02rem; margin: 1.3rem 0 0 !important; color: var(--d-ink); }
+.doc__section { margin-top: .4rem !important; }
+.doc__table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.doc__table th { text-align: left; font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; color: var(--d-muted); border-bottom: 1.5px solid var(--d-ink); padding: .45rem .4rem; }
+.doc__table td { padding: .5rem .4rem; border-bottom: 1px solid var(--d-line); vertical-align: top; }
+.doc__table .num, .doc .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.doc__demo, .doc__muted { color: var(--d-muted); font-size: .82rem; }
+.doc__totals { margin: 1rem 0 0 auto; width: min(360px, 100%); display: grid; gap: .1rem; }
+.doc__total { display: flex; justify-content: space-between; gap: 1rem; padding: .3rem 0; }
+.doc__total strong { color: var(--d-ink); font-weight: 600; }
+.doc__total.is-main { border-top: 1.5px solid var(--d-ink); margin-top: .3rem; padding-top: .5rem; font-size: 1.05rem; }
+.doc__total.is-main strong { font-weight: 700; }
+.doc__total.is-due strong { color: #9a5a00; }
+.doc__sign { margin: 3.2rem 0 0 auto; width: min(260px, 100%); border-top: 1px solid var(--d-ink); text-align: center; padding-top: .3rem; font-size: .8rem; color: var(--d-muted); }
+.doc__notes { margin-top: 1.6rem; padding-top: .8rem; border-top: 1px solid var(--d-line); font-size: .82rem; color: var(--d-muted); }
+.doc__foot { margin-top: 1.2rem; font-size: .72rem; color: var(--d-muted); text-align: center; }
+@media (max-width: 560px) {
+  .doc__cols { grid-template-columns: 1fr; gap: .9rem; }
+  .doc__meta { text-align: left; }
+  .doc__table th:nth-child(3), .doc__table td:nth-child(3) { display: none; }
+}
+
+@media print {
+  @page { size: A4; margin: 14mm; }
+  :root, [data-theme="dark"] { color-scheme: light !important; background: #fff !important; }
+  html, body, .app, .main, .view { background: #fff !important; }
+  .sidebar, .topbar, .no-print, .toasts, #modalRoot, .scrim, .theme-toggle { display: none !important; }
+  .app { display: block !important; }
+  .main, .view { padding: 0 !important; margin: 0 !important; }
+  .doc { width: 100%; border: 0; box-shadow: none; border-radius: 0; padding: 0; font-size: 10.5pt; }
+  .doc__cols { grid-template-columns: 1fr 1fr !important; }
+  .doc__table th:nth-child(3), .doc__table td:nth-child(3) { display: table-cell !important; }
+  .doc__meta { text-align: right !important; }
+}

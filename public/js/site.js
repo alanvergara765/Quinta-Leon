@@ -147,7 +147,7 @@
     const s = info.settings;
     const list = $('#contactList');
     list.replaceChildren();
-    const waNumber = (s.whatsapp || '').replace(/\D/g, '');
+    const waNumber = window.qlWhatsApp ? window.qlWhatsApp.waNumber(s.whatsapp) : null;
     const telNumber = (s.phone || '').replace(/[^\d+]/g, '');
     const items = [
       ['Teléfono', s.phone ? h('a', { href: `tel:${telNumber}`, text: s.phone }) : null],

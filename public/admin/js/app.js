@@ -1,4 +1,4 @@
-import { $, api, toast, h, errorBox, loading } from './core.js';
+import { $, api, toast, h, errorBox, loading, setBusinessTimeZone } from './core.js';
 import * as dashboard from './views/dashboard.js';
 import * as requests from './views/requests.js';
 import * as events from './views/events.js';
@@ -7,6 +7,7 @@ import * as clients from './views/clients.js';
 import * as finance from './views/finance.js';
 import * as services from './views/services.js';
 import * as settings from './views/settings.js';
+import * as documents from './views/documents.js';
 
 const ROUTES = [
   [/^\/?$/, 'dashboard', dashboard.render],
@@ -16,6 +17,8 @@ const ROUTES = [
   [/^\/reservas\/nueva$/, 'reservas', events.renderForm],
   [/^\/reservas\/(\d+)$/, 'reservas', events.renderDetail],
   [/^\/reservas\/(\d+)\/editar$/, 'reservas', events.renderForm],
+  [/^\/reservas\/(\d+)\/presupuesto$/, 'reservas', documents.renderBudget],
+  [/^\/reservas\/(\d+)\/recibo\/(\d+)$/, 'reservas', documents.renderReceipt],
   [/^\/calendario$/, 'calendario', calendar.render],
   [/^\/clientes$/, 'clientes', clients.renderList],
   [/^\/clientes\/(\d+)$/, 'clientes', clients.renderDetail],
@@ -43,7 +46,7 @@ async function route() {
     document.querySelectorAll('#sideNav a').forEach((a) => a.classList.toggle('is-active', a.dataset.route === name));
     view.replaceChildren(loading());
     try {
-      await fn(view, { id: m[1] ? Number(m[1]) : null, query, path });
+      await fn(view, { id: m[1] ? Number(m[1]) : null, pid: m[2] ? Number(m[2]) : null, query, path });
     } catch (err) {
       if (err.status === 401) return;
       view.replaceChildren(errorBox(err, route));
@@ -101,7 +104,8 @@ $('#loginForm').addEventListener('submit', async (e) => {
   btn.disabled = true;
   btn.textContent = 'Ingresando…';
   try {
-    const { user } = await api('/api/auth/login', { method: 'POST', body: { username: f.username.value.trim(), password: f.password.value } });
+    const { user, timezone } = await api('/api/auth/login', { method: 'POST', body: { username: f.username.value.trim(), password: f.password.value } });
+    setBusinessTimeZone(timezone);
     f.password.value = '';
     showApp(user);
   } catch (ex) {
@@ -142,7 +146,8 @@ window.addEventListener('hashchange', route);
 
 (async () => {
   try {
-    const { user } = await api('/api/admin/me');
+    const { user, timezone } = await api('/api/admin/me');
+    setBusinessTimeZone(timezone);
     showApp(user);
   } catch {
     showLogin();

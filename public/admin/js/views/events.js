@@ -2,6 +2,7 @@ import {
   h, api, money, badge, dateLong, dateShort, dateTime, empty, setTitle, progress, toast, modal, confirmDialog, field, input, select,
   clearErrors, showFormError, withBusy, debounce, centsToInput, todayLocal, STATUS, METHODS, KINDS, UNITS,
 } from '../core.js';
+import { businessSettings, whatsappDialog, eventTemplates, waAnchor } from '../comms.js';
 
 /* ============================== LISTADO ============================== */
 
@@ -73,6 +74,10 @@ export async function renderDetail(root, { id }) {
   const reload = () => renderDetail(root, { id });
 
   const actions = h('div', { class: 'toolbar', style: { margin: 0 } },
+    h('button', { class: 'btn btn--ok', text: 'WhatsApp', onclick: async () => {
+      try { const biz = await businessSettings(); whatsappDialog({ phone: e.client_phone, name: e.client_name, options: eventTemplates(e, biz), initial: e.status === 'confirmada' ? 'confirmation' : 'budget' }); } catch (err) { toast(err.message, 'error'); }
+    } }),
+    h('a', { class: 'btn', href: `#/reservas/${e.id}/presupuesto`, text: 'Presupuesto' }),
     h('a', { class: 'btn', href: `#/reservas/${e.id}/editar`, text: 'Editar' }),
     h('button', { class: 'btn', text: 'Cambiar estado', onclick: () => statusDialog(e, reload) }),
     e.status !== 'cancelada' ? h('button', { class: 'btn btn--danger', text: 'Cancelar reserva', onclick: () => cancelEvent(e, reload) }) : null,
@@ -113,6 +118,7 @@ export async function renderDetail(root, { id }) {
       h('td', { class: 'small' }, p.description || h('span', { class: 'muted', text: '—' }), h('div', { class: 'cell-sub', text: `Cargado por ${p.created_by_name || '—'} · ${dateTime(p.created_at)}` })),
       h('td', { 'data-label': 'Importe', class: `num right ${p.amount_cents < 0 ? 'money-due' : ''}`, text: money(p.amount_cents) }),
       h('td', { class: 'right nowrap' },
+        h('a', { class: 'btn btn--sm btn--ghost', href: `#/reservas/${e.id}/recibo/${p.id}`, text: p.amount_cents < 0 ? 'Comprobante' : 'Recibo', 'aria-label': `Recibo del pago del ${dateShort(p.payment_date)}` }),
         h('button', { class: 'btn btn--sm btn--ghost', text: 'Editar', onclick: () => paymentDialog(e, reload, p) }),
         h('button', { class: 'btn btn--sm btn--ghost', text: 'Borrar', 'aria-label': `Borrar pago del ${dateShort(p.payment_date)}`,
           onclick: async () => {
@@ -143,7 +149,7 @@ export async function renderDetail(root, { id }) {
         h('div', { class: 'card__body' }, h('dl', { class: 'dl' },
           h('dt', { text: 'Nombre' }), h('dd', { text: e.client_name }),
           h('dt', { text: 'Teléfono' }), h('dd', {}, h('a', { href: `tel:${e.client_phone.replace(/[^\d+]/g, '')}`, text: e.client_phone }),
-            ' · ', h('a', { href: `https://wa.me/${e.client_phone.replace(/\D/g, '')}`, target: '_blank', rel: 'noopener', text: 'WhatsApp' })),
+            waAnchor(e.client_phone) ? [' · ', waAnchor(e.client_phone)] : null),
           h('dt', { text: 'Correo' }), h('dd', {}, e.client_email ? h('a', { href: `mailto:${e.client_email}`, text: e.client_email }) : '—'))))),
     h('div', { class: 'card' }, h('div', { class: 'card__head' }, h('h2', { text: 'Pagos' }),
       h('button', { class: 'btn btn--accent', text: '+ Registrar pago', onclick: () => paymentDialog(e, reload) })),

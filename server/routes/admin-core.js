@@ -1,4 +1,5 @@
 'use strict';
+const config = require('../config');
 /** Panel: sesión, clientes, servicios, configuración, usuarios y galería. */
 const crypto = require('crypto');
 const express = require('express');
@@ -29,7 +30,7 @@ sessionRouter.post('/login', loginLimiter, async (req, res) => {
   if (!user) throw new v.HttpError(401, 'Usuario o contraseña incorrectos.');
   const { token, expiresAt } = await auth.createSession(user.id);
   auth.setSessionCookie(res, token, expiresAt);
-  res.json({ user: { id: user.id, username: user.username, full_name: user.full_name } });
+  res.json({ user: { id: user.id, username: user.username, full_name: user.full_name }, timezone: config.timezone });
 });
 
 sessionRouter.post('/logout', async (req, res) => {
@@ -44,7 +45,7 @@ sessionRouter.loginLimiter = loginLimiter;
 
 const router = express.Router();
 
-router.get('/me', (req, res) => res.json({ user: req.user }));
+router.get('/me', (req, res) => res.json({ user: req.user, timezone: config.timezone }));
 
 /* Clientes */
 

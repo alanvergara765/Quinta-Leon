@@ -1,4 +1,4 @@
-import { h, api, badge, money, dateLong, setTitle, modal, monthName, STATUS } from '../core.js';
+import { h, api, badge, money, dateLong, setTitle, modal, monthName, todayLocal, STATUS } from '../core.js';
 
 const DOW = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 const iso = (d) => d.toISOString().slice(0, 10);
@@ -105,15 +105,14 @@ export async function render(root, { query }) {
   };
 
   if (!state.anchor) {
-    const t = new Date();
-    state.anchor = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+    state.anchor = todayLocal();
   }
   root.replaceChildren(
     h('div', { class: 'cal-head' },
       h('button', { class: 'icon-btn', 'aria-label': 'Anterior', text: '‹', onclick: () => move(-1) }),
       h('button', { class: 'icon-btn', 'aria-label': 'Siguiente', text: '›', onclick: () => move(1) }),
       title,
-      h('button', { class: 'btn btn--sm', text: 'Hoy', onclick: () => { const t = new Date(); state.anchor = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; load(); } }),
+      h('button', { class: 'btn btn--sm', text: 'Hoy', onclick: () => { state.anchor = todayLocal(); load(); } }),
       h('span', { style: { flex: 1 } }),
       h('label', { class: 'check-inline' }, h('input', { type: 'checkbox', checked: state.cancelled, onchange: (e) => { state.cancelled = e.target.checked; load(); } }), 'Mostrar canceladas'),
       modeSeg),

@@ -1,4 +1,5 @@
 import { h, api, empty, setTitle, toast, modal, confirmDialog, field, input, clearErrors, showFormError, withBusy, dateTime } from '../core.js';
+import { forgetBusinessSettings } from '../comms.js';
 
 const FIELDS = [
   ['business_name', 'Nombre del salón', { required: true }],
@@ -32,7 +33,7 @@ function businessCard(settings) {
     const body = Object.fromEntries(new FormData(form));
     if (!body.business_name.trim()) return showFormError(form, { message: 'El nombre del salón es obligatorio.', field: 'business_name' });
     await withBusy(form.querySelector('button[type=submit]'), async () => {
-      try { await api('/api/admin/settings', { method: 'PUT', body }); toast('Datos guardados. Ya se ven en la página pública.'); } catch (err) { showFormError(form, err); }
+      try { await api('/api/admin/settings', { method: 'PUT', body }); forgetBusinessSettings(); toast('Datos guardados. Ya se ven en la página pública.'); } catch (err) { showFormError(form, err); }
     });
   });
   const missing = ['about_text', 'address', 'phone', 'whatsapp', 'email', 'capacity', 'opening_hours'].filter((k) => !settings[k]);

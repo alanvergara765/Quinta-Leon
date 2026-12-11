@@ -1,4 +1,5 @@
 import { h, api, money, badge, dateShort, dateTime, empty, setTitle, toast, modal, confirmDialog, field, input, clearErrors, showFormError, withBusy, debounce } from '../core.js';
+import { waAnchor } from '../comms.js';
 
 export function clientDialog(client, onSaved) {
   const c = client || {};
@@ -66,7 +67,6 @@ export async function renderDetail(root, { id }) {
   const active = c.events.filter((e) => e.status !== 'cancelada');
   const total = active.reduce((a, e) => a + e.total_price_cents, 0);
   const paid = active.reduce((a, e) => a + e.paid_cents, 0);
-  const wa = c.phone.replace(/\D/g, '');
   root.replaceChildren(h('div', { class: 'stack' },
     h('div', { class: 'page-head' },
       h('div', {}, h('a', { href: '#/clientes', class: 'small', text: '← Clientes' }), h('h2', { style: { fontSize: '1.4rem', margin: '.2rem 0' }, text: c.full_name }),
@@ -81,7 +81,7 @@ export async function renderDetail(root, { id }) {
     h('div', { class: 'grid-2' },
       h('div', { class: 'card' }, h('div', { class: 'card__head' }, h('h2', { text: 'Datos de contacto' })),
         h('div', { class: 'card__body' }, h('dl', { class: 'dl' },
-          h('dt', { text: 'Teléfono' }), h('dd', {}, h('a', { href: `tel:${c.phone.replace(/[^\d+]/g, '')}`, text: c.phone }), ' · ', h('a', { href: `https://wa.me/${wa}`, target: '_blank', rel: 'noopener', text: 'WhatsApp' })),
+          h('dt', { text: 'Teléfono' }), h('dd', {}, h('a', { href: `tel:${c.phone.replace(/[^\d+]/g, '')}`, text: c.phone }), waAnchor(c.phone) ? [' · ', waAnchor(c.phone)] : null),
           h('dt', { text: 'Correo' }), h('dd', {}, c.email ? h('a', { href: `mailto:${c.email}`, text: c.email }) : '—'),
           h('dt', { text: 'DNI / CUIT' }), h('dd', { text: c.dni || '—' }),
           h('dt', { text: 'Dirección' }), h('dd', { text: c.address || '—' }),

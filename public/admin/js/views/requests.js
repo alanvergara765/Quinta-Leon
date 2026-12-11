@@ -1,4 +1,5 @@
 import { h, api, badge, dateShort, dateLong, dateTime, empty, setTitle, toast, modal, confirmDialog, field, input, select, clearErrors, showFormError, withBusy, money, STATUS, REQUEST_STATUS } from '../core.js';
+import { businessSettings, whatsappDialog, templates, waAnchor } from '../comms.js';
 import { refreshPendingBadge } from '../app.js';
 
 export async function renderList(root, { query }) {
@@ -61,13 +62,21 @@ export async function renderDetail(root, { id }) {
     } }),
   ] : [r.event_id ? h('a', { class: 'btn btn--primary', href: `#/reservas/${r.event_id}`, text: 'Ver reserva creada' }) : null];
 
-  const wa = r.phone.replace(/\D/g, '');
   root.replaceChildren(h('div', { class: 'stack' },
     h('div', { class: 'page-head' },
       h('div', {}, h('a', { href: '#/solicitudes', class: 'small', text: '← Solicitudes' }),
         h('h2', { style: { fontSize: '1.4rem', margin: '.2rem 0' } }, `${r.event_type} · ${r.full_name} `, badge(r.status)),
         h('p', { text: `Recibida el ${dateTime(r.created_at)}` })),
-      h('div', { class: 'toolbar', style: { margin: 0 } }, actions)),
+      h('div', { class: 'toolbar', style: { margin: 0 } },
+        h('button', { class: 'btn btn--ok', text: 'Responder por WhatsApp', onclick: async () => {
+          try {
+            const biz = await businessSettings();
+            const options = [{ key: 'received', label: 'Solicitud recibida', text: templates.requestReceived(r, biz) },
+              { key: 'unavailable', label: 'Fecha no disponible', text: templates.requestUnavailable(r, biz) }];
+            whatsappDialog({ phone: r.phone, name: r.full_name, options, initial: r.status === 'pendiente' && r.blocking.length ? 'unavailable' : 'received' });
+          } catch (err) { toast(err.message, 'error'); }
+        } }),
+        actions)),
     alerts,
     h('div', { class: 'grid-2' },
       h('div', { class: 'card' }, h('div', { class: 'card__head' }, h('h2', { text: 'Evento solicitado' })),
@@ -82,8 +91,7 @@ export async function renderDetail(root, { id }) {
       h('div', { class: 'card' }, h('div', { class: 'card__head' }, h('h2', { text: 'Contacto' })),
         h('div', { class: 'card__body' }, h('dl', { class: 'dl' },
           h('dt', { text: 'Nombre' }), h('dd', { text: r.full_name }),
-          h('dt', { text: 'Teléfono' }), h('dd', {}, h('a', { href: `tel:${r.phone.replace(/[^\d+]/g, '')}`, text: r.phone }), ' · ',
-            h('a', { href: `https://wa.me/${wa}`, target: '_blank', rel: 'noopener', text: 'WhatsApp' })),
+          h('dt', { text: 'Teléfono' }), h('dd', {}, h('a', { href: `tel:${r.phone.replace(/[^\d+]/g, '')}`, text: r.phone }), waAnchor(r.phone) ? [' · ', waAnchor(r.phone)] : null),
           h('dt', { text: 'Correo' }), h('dd', {}, r.email ? h('a', { href: `mailto:${r.email}`, text: r.email }) : '—')),
           r.status === 'pendiente' && r.matching_clients.length ? h('div', { class: 'alert alert--info small', style: { marginTop: '1rem' } },
             h('strong', { text: 'Posible cliente ya registrado' }), r.matching_clients.map((c) => h('div', {}, h('a', { href: `#/clientes/${c.id}`, text: `${c.full_name} · ${c.phone}` })))) : null))),
