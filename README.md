@@ -124,6 +124,8 @@ quinta-leon/
 
 Modelo relacional, con claves foráneas, restricciones `CHECK` y triggers.
 
+Para el informe: `docs/anexos-tecnicos.pdf` trae el diagrama Entidad-Relación completo (Anexo 3) y la tabla de pruebas de caja negra (Anexo 4). El diagrama también está en `docs/diagrama-entidad-relacion.png` y `.svg`.
+
 ```mermaid
 erDiagram
     users ||--o{ sessions : "tiene"

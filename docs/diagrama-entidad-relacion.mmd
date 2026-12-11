@@ -1,0 +1,94 @@
+erDiagram
+  USUARIOS ||--o{ SESIONES : "inicia"
+  USUARIOS |o--o{ PAGOS : "registra"
+  CLIENTES ||--o{ EVENTOS : "contrata"
+  CLIENTES |o--o{ SOLICITUDES : "se vincula"
+  SOLICITUDES |o--o| EVENTOS : "se aprueba como"
+  EVENTOS ||--o{ PAGOS : "recibe"
+  EVENTOS ||--o{ EVENTO_SERVICIOS : "incluye"
+  SERVICIOS ||--o{ EVENTO_SERVICIOS : "se asigna"
+  SOLICITUDES ||--o{ SOLICITUD_SERVICIOS : "pide"
+  SERVICIOS ||--o{ SOLICITUD_SERVICIOS : "es pedido"
+
+  USUARIOS {
+    int id PK
+    text username UK "usuario"
+    text full_name "nombre"
+    text password_hash "clave cifrada (bcrypt)"
+    int active "activo 0/1"
+    text last_login_at "último ingreso"
+  }
+  SESIONES {
+    text token_hash PK "token cifrado (SHA-256)"
+    int user_id FK
+    int expires_at "vencimiento"
+  }
+  CLIENTES {
+    int id PK
+    text full_name "nombre y apellido"
+    text phone "teléfono"
+    text email "correo (opcional)"
+    text dni
+    text address "domicilio"
+    text notes "notas"
+  }
+  SOLICITUDES {
+    int id PK
+    text full_name
+    text phone
+    text email
+    text event_type "tipo de evento"
+    text event_date "fecha pedida"
+    text start_time "hora de inicio"
+    real duration_hours "duración"
+    int guests "invitados"
+    text comments "comentarios"
+    text status "pendiente / aprobada / rechazada"
+    int client_id FK
+    int event_id FK
+  }
+  EVENTOS {
+    int id PK
+    int client_id FK
+    int request_id FK
+    text event_type "tipo de evento"
+    text event_date "fecha"
+    text start_time "inicio"
+    text end_time "fin"
+    text start_at "inicio completo"
+    text end_at "fin completo (puede ser día siguiente)"
+    int guests "invitados"
+    int total_price_cents "precio total (centavos)"
+    text status "estado de la reserva"
+    text notes "observaciones"
+    text cancel_reason "motivo de cancelación"
+  }
+  PAGOS {
+    int id PK
+    int event_id FK
+    int amount_cents "importe (centavos)"
+    text payment_date "fecha"
+    text method "efectivo / transferencia / otro"
+    text kind "seña / parcial / cuota / final / ajuste"
+    text description "detalle"
+    int created_by FK "usuario que lo cargó"
+  }
+  SERVICIOS {
+    int id PK
+    text name "nombre"
+    text description "descripción"
+    int price_cents "precio (centavos, opcional)"
+    text price_unit "por evento / invitado / hora / unidad"
+    int active "activo 0/1"
+    int is_demo "dato de demostración 0/1"
+  }
+  EVENTO_SERVICIOS {
+    int event_id PK, FK
+    int service_id PK, FK
+    int quantity "cantidad"
+    int unit_price_cents "precio unitario acordado"
+  }
+  SOLICITUD_SERVICIOS {
+    int request_id PK, FK
+    int service_id PK, FK
+  }
