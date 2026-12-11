@@ -340,10 +340,16 @@ table.table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .toast--error { border-left-color: #e0705f; }
 
 /* Galería (configuración) */
-.thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: .8rem; }
+.thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: .8rem; }
 .thumb { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
 .thumb img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; }
-.thumb__body { padding: .5rem; display: grid; gap: .4rem; }
+.thumb__body { padding: .6rem; display: grid; gap: .5rem; }
+.thumb__label { display: grid; gap: .2rem; min-width: 0; }
+.thumb__label > span { font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.thumb .input { font-size: 1rem; padding: .4rem .55rem; min-height: 34px; width: 100%; }
+.thumb__row { display: flex; align-items: flex-end; gap: .4rem; flex-wrap: wrap; }
+.thumb__order { width: 4.5rem; flex: none; }
+.thumb__row .btn { flex: 1 1 auto; }
 
 /* ---------- Responsive ---------- */
 @media (max-width: 1000px) {

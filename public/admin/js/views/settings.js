@@ -68,9 +68,11 @@ async function galleryCard() {
       form,
       images.length ? h('div', { class: 'thumbs' }, images.map((img) => {
         const cap = h('input', { class: 'input', value: img.caption || '', maxlength: 160, 'aria-label': 'Descripción' });
-        const ord = h('input', { class: 'input', type: 'number', min: 0, value: img.sort_order, 'aria-label': 'Orden', style: { width: '70px' } });
+        const ord = h('input', { class: 'input', type: 'number', min: 0, inputmode: 'numeric', value: img.sort_order, 'aria-label': 'Orden' });
         return h('div', { class: 'thumb' }, h('img', { src: img.url, alt: img.caption || 'Foto de la galería', loading: 'lazy' }),
-          h('div', { class: 'thumb__body' }, cap, h('div', { style: { display: 'flex', gap: '.3rem', alignItems: 'center' } }, ord,
+          h('div', { class: 'thumb__body' },
+            h('label', { class: 'thumb__label' }, h('span', { text: 'Descripción' }), cap),
+            h('div', { class: 'thumb__row' }, h('label', { class: 'thumb__label thumb__order', title: 'Las fotos se muestran de menor a mayor número' }, h('span', { text: 'Orden' }), ord),
             h('button', { class: 'btn btn--sm', text: 'Guardar', onclick: async () => { try { await api(`/api/admin/gallery/${img.id}`, { method: 'PUT', body: { caption: cap.value, sort_order: ord.value || 0 } }); toast('Foto actualizada.'); } catch (err) { toast(err.message, 'error'); } } }),
             h('button', { class: 'btn btn--sm btn--danger', text: 'Quitar', onclick: async () => {
               if (!await confirmDialog({ title: 'Quitar foto', message: 'La foto se eliminará del sitio.', confirmText: 'Quitar', danger: true })) return;
