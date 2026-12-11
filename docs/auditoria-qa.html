@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Auditoría QA – Quinta León</title>
+<meta name="claude:search" content="Informe de auditoría de calidad (QA) de un sistema web de reservas para un salón de fiestas. Resume pruebas ejecutadas, aprobadas, fallidas y pendientes, y detalla cada hallazgo con gravedad, pasos para reproducirlo, evidencia y recomendación. Estilo de boletín sobrio con tarjetas por hallazgo.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:wght@400;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1416);--ink:light-dark(#14161a,#e7ecee);--mut:light-dark(#5b626b,#9aa6ab);--rule:light-dark(#dfe3e6,#24323a);--teal:light-dark(#0b5d63,#5cc3c9);--soft:light-dark(#f3f6f7,#132026);
+--crit:light-dark(#a3141e,#ff7a7f);--high:light-dark(#b45309,#f6ad55);--med:light-dark(#1d4ed8,#8fb2ff);--low:light-dark(#4b5563,#b6bec7);--ok:light-dark(#166534,#6ee7a0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:'Libre Caslon Text',Georgia,serif;font-weight:700;line-height:1.1;margin:0}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05}
+h2{font-size:clamp(24px,3.2vw,32px);margin:56px 0 16px;padding-top:16px;border-top:2px solid var(--ink)}
+h3{font-size:20px}
+p{margin:0 0 12px;max-width:70ch}
+a{color:var(--teal)}
+code{font-size:14px;background:var(--soft);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px 80px}
+header{background:var(--teal);color:#fff;padding:40px 0 36px}
+header .wrap{padding-bottom:0}
+header p{color:#d7eeef;max-width:62ch;font-size:17px}
+.verdict{display:inline-block;margin-top:14px;background:#fff;color:#a3141e;font-weight:700;padding:8px 14px;border-radius:6px}
+.scroll{display:flex;gap:18px;overflow-x:auto;padding:12px 0;border-bottom:1px solid var(--rule);font-size:15px;white-space:nowrap}
+.scroll a{flex:none}
+h1{margin-bottom:14px}
+@media(min-width:900px){.scroll{position:sticky;top:0;background:var(--bg);z-index:2}}
+.lead{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:40px;margin-top:32px}
+@media(max-width:820px){.lead{grid-template-columns:minmax(0,1fr)}}
+.figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;border-top:1px solid var(--rule)}
+.fig{padding:14px 0;border-bottom:1px solid var(--rule)}
+.fig b{display:block;font-family:'Libre Caslon Text',serif;font-size:40px;line-height:1}
+.fig span{color:var(--mut);font-size:14px}
+.bars{display:grid;gap:10px;margin:8px 0 18px}
+.bar{display:grid;grid-template-columns:7.5em minmax(0,1fr) 2.5em;gap:10px;align-items:center;font-size:15px}
+.bar i{display:block;height:22px;border-radius:3px}
+.bar em{font-style:normal;font-weight:700;text-align:end}
+.sev{display:inline-block;font-size:13px;font-weight:700;padding:2px 9px;border-radius:99px;color:#fff;vertical-align:middle}
+.CRÍTICO{background:var(--crit)}.ALTO{background:var(--high)}.MEDIO{background:var(--med)}.BAJO{background:var(--low)}
+:root[data-theme=dark] .sev,.dark .sev{color:#0d1416}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .sev{color:#0d1416}}
+.find{border:1px solid var(--rule);border-left:5px solid var(--c);border-radius:6px;padding:18px 20px;margin:0 0 18px;background:var(--bg)}
+.find h3{margin:8px 0 12px}
+.find dl{display:grid;grid-template-columns:11em minmax(0,1fr);gap:8px 16px;margin:0}
+.find dt{color:var(--mut);font-size:14px;font-weight:600}
+.find dd{margin:0}
+.find ol{margin:0;padding-left:20px}
+@media(max-width:600px){.find dl{grid-template-columns:minmax(0,1fr)}.find dt{margin-top:6px}}
+table{width:100%;border-collapse:collapse;font-size:15px;margin:8px 0 18px}
+th{text-align:start;font-size:13px;color:var(--mut);border-bottom:2px solid var(--ink);padding:8px 8px}
+td{border-bottom:1px solid var(--rule);padding:8px;vertical-align:top}
+.okc{color:var(--ok);font-weight:700}.fail{color:var(--crit);font-weight:700}.pend{color:var(--high);font-weight:700}
+ul.clean{padding-left:20px;max-width:75ch}ul.clean li{margin-bottom:8px}
+.note{font-size:14px;color:var(--mut)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;white-space:normal;color:var(--mut);font-size:12px}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>Auditoría QA del sistema Quinta León</h1>
+  <p>Estado real del sistema al 11/12/2026: la base funcional es sólida (reservas sin superposición, cálculo de saldos, validaciones del formulario y protección de datos privados funcionan), pero un usuario con permisos limitados puede convertirse en administrador. Hay que corregir eso antes de dar acceso a otras personas.</p>
+  <span class="verdict">Resultado: NO APROBADO · 1 hallazgo crítico y 9 pruebas pendientes</span>
+</div></header>
+
+<div class="wrap">
+<nav class="scroll" aria-label="Secciones">
+  <a href="#resumen">Resumen</a><a href="#hallazgos">Hallazgos</a><a href="#pruebas">Pruebas ejecutadas</a><a href="#pendientes">Pendientes</a><a href="#riesgos">Riesgos</a><a href="#recomendaciones">Recomendaciones</a><a href="#metodo">Método</a>
+</nav>
+
+<section id="resumen" class="lead">
+  <div>
+    <h2 style="border:0;margin-top:0;padding-top:0">Qué hay que hacer primero</h2>
+    <ol>
+      <li><b>Cerrar la escalada de permisos (H-01 y H-02).</b> Hoy, un usuario con permiso «Modificar» puede crear un administrador completo o cambiar la configuración del sitio escribiendo la dirección de la API con mayúsculas. No crear usuarios limitados hasta corregirlo.</li>
+      <li><b>Que el anti-spam no castigue a clientes reales (H-07).</b> Cinco intentos con error, por ejemplo probar cinco fechas ocupadas, bloquean el formulario 15 minutos.</li>
+      <li><b>Borrar los servicios duplicados de la página pública (H-04)</b> y evitar que se repitan al arrancar el servidor.</li>
+      <li><b>Agregar las cabeceras de seguridad a las páginas</b> en Vercel (H-03) y traducir el error sin conexión (H-06).</li>
+    </ol>
+    <p class="note">No se corrigió nada: la aplicación quedó igual. Solo se agregaron las pruebas en <code>qa/</code> y este informe.</p>
+  </div>
+  <div>
+    <div class="figs">
+      <div class="fig"><b>76</b><span>pruebas ejecutadas</span></div>
+      <div class="fig"><b style="color:var(--ok)">61</b><span>aprobadas</span></div>
+      <div class="fig"><b style="color:var(--crit)">15</b><span>fallidas</span></div>
+      <div class="fig"><b style="color:var(--high)">9</b><span>pendientes</span></div>
+    </div>
+    <h3 style="margin:22px 0 8px">16 hallazgos por gravedad</h3>
+    <div class="bars" id="sevbars"></div>
+    <p class="note">Además, la suite de regresión del proyecto (48 pruebas) pasa completa.</p>
+  </div>
+</section>
+
+<h2 id="hallazgos">Hallazgos</h2>
+<p>Cada hallazgo indica el módulo, cómo reproducirlo, qué se esperaba, qué pasó, la evidencia (la prueba automatizada que lo demuestra) y la recomendación. Todas las pruebas de escritura se hicieron en un servidor local con una base temporal y datos ficticios.</p>
+<div id="findings"></div>
+
+<h2 id="pruebas">Pruebas ejecutadas</h2>
+<p>71 pruebas automatizadas locales (<code>qa/</code>) y 5 verificaciones de solo lectura sobre producción (pedidos GET, sin escribir datos).</p>
+<div id="suites"></div>
+
+<h2 id="pendientes">Pruebas pendientes</h2>
+<p>No se ejecutaron porque no hay un entorno seguro o la herramienta no está disponible. Por eso el sistema no puede declararse aprobado aunque se corrijan los hallazgos.</p>
+<table class="stack"><thead><tr><th>N.º</th><th>Prueba</th><th>Por qué está pendiente</th><th>Qué hace falta</th></tr></thead><tbody id="pending"></tbody></table>
+
+<h2 id="riesgos">Riesgos detectados</h2>
+<ul class="clean" id="risks"></ul>
+
+<h2 id="recomendaciones">Recomendaciones</h2>
+<ul class="clean" id="recs"></ul>
+
+<h2 id="metodo">Método y cómo repetir las pruebas</h2>
+<ul class="clean">
+  <li><b>Inspección del código:</b> servidor Express (rutas públicas, panel, permisos, validaciones, disponibilidad, pagos), arranque de la base (SQLite local / Turso), panel y sitio en JavaScript sin frameworks, configuración de Vercel.</li>
+  <li><b>Pruebas de API, lógica y seguridad</b> (<code>qa/api.qa.test.js</code>, 50 pruebas): cada prueba afirma el comportamiento correcto y verifica el resultado en la base, no solo la respuesta.</li>
+  <li><b>Pruebas de punta a punta</b> (<code>qa/e2e.qa.test.js</code>, 19 pruebas) con Playwright y Chromium, en iPhone 13 y en una pantalla de 320 px; incluye sin conexión, error 500, doble clic, recarga, sesión vencida y zona horaria distinta.</li>
+  <li><b>Arranque concurrente</b> (<code>qa/startup.qa.test.js</code>, 2 pruebas): dos instancias del servidor sobre la misma base, como pasa en Vercel.</li>
+  <li><b>Producción, solo lectura:</b> pedidos GET a <code>quintaleon.vercel.app</code> (rutas del panel sin sesión, archivos sensibles, API pública, cabeceras). Sin formularios, sin login, sin escrituras.</li>
+  <li><b>Para repetirlas:</b> <code>node --test --test-concurrency=1 qa/</code> desde la carpeta del proyecto. Crean su propia base temporal; no tocan <code>data/</code> ni producción.</li>
+</ul>
+<p class="note">Las pruebas que hoy fallan están escritas para pasar cuando el error se corrija: sirven como verificación de cada arreglo.</p>
+</div>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const C={CRÍTICO:'var(--crit)',ALTO:'var(--high)',MEDIO:'var(--med)',BAJO:'var(--low)'};
+const F=[
+{id:'H-01',sev:'CRÍTICO',t:'Un usuario sin permiso de configuración puede crear administradores y cambiar el sitio',mod:'Seguridad · Usuarios y permisos (servidor)',
+steps:['Crear un usuario con solo el permiso «Modificar».','Con su sesión, enviar POST /api/admin/Users (con U mayúscula) con un usuario nuevo y todos los permisos.','Enviar PUT /api/admin/SETTINGS con otro nombre del salón.'],
+exp:'403: «Tu usuario no tiene permiso para cambiar la configuración ni los usuarios».',
+got:'201 y 200: se creó un usuario con permisos create, edit, delete y admin, y se cambió el nombre del salón. El control de permisos compara la ruta distinguiendo mayúsculas, pero Express atiende la ruta sin distinguirlas.',
+ev:'SEC-10 · respuesta {"users":201,"settings":200}; en la base: permissions = "create,edit,delete,admin".',
+rec:'Asignar el permiso en cada ruta (por ejemplo, un middleware requirePermission("admin") en las rutas de usuarios y configuración) en lugar de deducirlo de la dirección; o, como mínimo, normalizar la ruta (minúsculas, sin barra final) o activar caseSensitive y strict en el router.'},
+{id:'H-02',sev:'ALTO',t:'Una barra al final de la dirección saltea el permiso «Crear»',mod:'Seguridad · Usuarios y permisos (servidor)',
+steps:['Con un usuario que solo tiene «Modificar», enviar POST /api/admin/clients/ (con barra final).'],
+exp:'403: no tiene permiso para crear.',got:'201: se creó el cliente. La regla de «crear» no reconoce la ruta con barra final y le pide «modificar».',
+ev:'SEC-11 · HTTP 201 y el cliente «Creado Sin Permiso» quedó en la base.',rec:'Misma solución que H-01.'},
+{id:'H-07',sev:'ALTO',t:'El anti-spam bloquea a un cliente real después de 5 intentos con error',mod:'Sitio público · Formulario de solicitud',
+steps:['Desde una misma conexión, enviar 5 solicitudes con algún dato rechazado por el servidor (por ejemplo, 5 fechas ya reservadas).','Enviar una solicitud correcta.'],
+exp:'La solicitud correcta se guarda.',got:'429: «Recibimos varias solicitudes desde tu conexión. Esperá unos minutos…». El límite (5 cada 15 min) cuenta también los intentos rechazados. En una red compartida (la escuela, un bar, datos móviles con IP compartida) varias personas suman al mismo límite.',
+ev:'PUB-11 · la sexta respuesta, válida, fue 429.',rec:'Contar solo las solicitudes guardadas (o aplicar el límite después de validar), subir el límite para respuestas 409 y mostrar en el formulario un camino alternativo (WhatsApp o teléfono).'},
+{id:'H-03',sev:'MEDIO',t:'En producción, las páginas no tienen cabeceras de seguridad',mod:'Despliegue en Vercel',
+steps:['Pedir las cabeceras de https://quintaleon.vercel.app/ y de /admin.'],
+exp:'Content-Security-Policy, X-Frame-Options, X-Content-Type-Options y Referrer-Policy, como en local.',
+got:'Solo Strict-Transport-Security. Vercel sirve las páginas estáticas directamente y no pasan por Express (helmet); las cabeceras existen solo en /api. La cookie SameSite=Strict mitiga el uso del panel dentro de un iframe, pero falta la protección de CSP en las páginas.',
+ev:'PROD-04 · curl -I en /, /admin y /js/site.js; /api/public/info sí las tiene.',rec:'Declarar las cabeceras para todas las rutas en la sección "headers" de vercel.json.'},
+{id:'H-04',sev:'MEDIO',t:'La página pública muestra cada servicio dos veces',mod:'Sitio público · Servicios / arranque de la base de datos',
+steps:['Abrir https://quintaleon.vercel.app y ver «Servicios», o pedir /api/public/info.','Localmente: arrancar dos instancias a la vez sobre una base nueva.'],
+exp:'Cinco servicios de demostración, una vez cada uno.',
+got:'Diez: cada servicio aparece dos veces. Cuando dos funciones de Vercel arrancan juntas sobre la base vacía, ambas cargan los servicios de ejemplo.',
+ev:'PROD-05 (producción) y ARR-01 (reproducido: los 5 servicios con n = 2).',rec:'Borrar los duplicados desde Servicios. En el código: cargar los ejemplos con INSERT … WHERE NOT EXISTS (o con una clave única) y hacer la creación del esquema dentro de una transacción de escritura.'},
+{id:'H-05',sev:'MEDIO',t:'Una actualización del esquema con dos instancias a la vez hace fallar a una',mod:'Arranque de la base de datos (migraciones)',
+steps:['Tener una base con la versión 2 del esquema.','Arrancar dos instancias a la vez.'],
+exp:'Las dos arrancan.',got:'Una falla con «SQLITE_ERROR: duplicate column name: permissions». En Vercel, ese pedido devuelve error 500; el siguiente reintenta y se recupera.',
+ev:'ARR-02.',rec:'Ignorar el error de columna existente o ejecutar la migración en una transacción; registrar la versión solo al final.'},
+{id:'H-06',sev:'MEDIO',t:'Sin conexión, el formulario público muestra «Failed to fetch»',mod:'Sitio público · Formulario de solicitud',
+steps:['Completar el formulario.','Cortar internet y tocar «Enviar solicitud».'],
+exp:'Un mensaje en español, por ejemplo «No hay conexión. Revisá tu internet e intentá de nuevo».',
+got:'«Failed to fetch», en inglés y técnico. Los datos cargados sí se conservan. El panel administrativo sí muestra un mensaje en español.',
+ev:'E2E-08 · texto del aviso: "Failed to fetch".',rec:'En la función api() del sitio, capturar el error de fetch como lo hace el panel.'},
+{id:'H-08',sev:'MEDIO',t:'Se aceptan solicitudes idénticas repetidas',mod:'Sitio público · Solicitudes',
+steps:['Enviar una solicitud.','Enviar exactamente la misma (mismo teléfono, fecha y horario).'],
+exp:'La segunda se rechaza o se avisa que ya existe.',got:'Se guardan las dos; el propietario ve dos solicitudes pendientes iguales. El doble clic sí está bien protegido (E2E-04).',
+ev:'PUB-10 · 2 solicitudes con el mismo teléfono y fecha.',rec:'Si ya hay una solicitud pendiente con el mismo teléfono y fecha, responder con el número de la existente.'},
+{id:'H-09',sev:'MEDIO',t:'El calendario público no muestra ocupada la madrugada de un evento que pasa la medianoche',mod:'Sitio público · Disponibilidad',
+steps:['Confirmar un evento de 21:00 a 05:00.','En el calendario público, mirar el día siguiente.'],
+exp:'El día siguiente indica «ocupado de 00:00 a 05:00».',got:'Figura como totalmente disponible; si el cliente pide ese horario, recién al enviar recibe «ya están reservados».',
+ev:'PUB-09 · el día siguiente no figura en "occupied".',rec:'En publicMonthAvailability, agregar al día siguiente la franja 00:00–fin.'},
+{id:'H-10',sev:'MEDIO',t:'El límite de inicio de sesión también cuenta los ingresos correctos',mod:'Seguridad · Inicio de sesión',
+steps:['Desde una misma red, iniciar sesión correctamente 11 veces en 15 minutos (por ejemplo, varias personas en la muestra).'],
+exp:'Solo se limitan los intentos fallidos.',got:'El undécimo ingreso correcto recibe 429 y nadie de esa red puede entrar durante 15 minutos.',
+ev:'SEC-13 · respuestas 200×10 y luego 429.',rec:'Contar solo intentos fallidos y limitar también por usuario, no solo por IP.'},
+{id:'H-11',sev:'MEDIO',t:'Se pueden cargar clientes repetidos sin aviso',mod:'Panel · Clientes',
+steps:['Crear «Repetido Uno», 381 999-1234.','Crear «Repetido Uno», (381) 999-1234.'],
+exp:'Aviso de que ya existe un cliente con ese teléfono (con opción de abrirlo).',got:'Se crean dos fichas y el historial queda partido. Al aprobar solicitudes el panel sí sugiere el cliente existente (LOG-14 aprobada).',
+ev:'LOG-13.',rec:'Reusar la búsqueda de coincidencias de las solicitudes y advertir antes de crear.'},
+{id:'H-12',sev:'BAJO',t:'La búsqueda de reservas por teléfono no encuentra números escritos sin espacios',mod:'Panel · Reservas',
+steps:['Cliente con teléfono (381) 512-3456 y una reserva.','En Reservas, buscar 3815123456.'],
+exp:'Aparece la reserva (como pasa en Clientes).',got:'No aparece. En Clientes, la misma búsqueda sí funciona.',ev:'LOG-15.',rec:'Comparar solo dígitos, como en la búsqueda de clientes.'},
+{id:'H-13',sev:'BAJO',t:'Algunos mensajes de error usan nombres internos',mod:'Panel · Configuración',
+steps:['Escribir javascript:alert(1) en Instagram y guardar.'],
+exp:'«El enlace de Instagram debe comenzar con https://». (La validación sí funciona: se rechaza.)',got:'«El enlace de instagram…»; para otros campos aparece, por ejemplo, El campo "maps_url".',
+ev:'LOG-20.',rec:'Usar las etiquetas visibles del formulario en los mensajes.'},
+{id:'H-14',sev:'BAJO',t:'Un nombre muy largo sin espacios ensancha el detalle de la solicitud',mod:'Panel · Solicitudes',
+steps:['Enviar una solicitud con un nombre de 110 letras sin espacios.','Abrir su detalle en una pantalla de 320 px.'],
+exp:'El nombre se corta o pasa de línea.',got:'La página se ensancha a 1316 px y hay que desplazarse de costado. En la lista no pasa. Es un caso extremo.',
+ev:'E2E-17 · scrollWidth 1316 > 320 en el título del detalle.',rec:'overflow-wrap:anywhere en títulos y celdas principales.'},
+{id:'H-15',sev:'BAJO',t:'Algunas horas se muestran en la zona horaria del dispositivo',mod:'Panel · Usuarios / avisos',
+steps:['Abrir el panel con el dispositivo en otra zona horaria.','Ver «Último ingreso» o el aviso «Acceso temporal… a las HH:MM».'],
+exp:'Hora de Tucumán, como el resto del sistema.',got:'Se usa la zona del dispositivo (toLocaleString sin timeZone). Las fechas de eventos y pagos sí usan la de Tucumán.',
+ev:'Revisión de código: core.js (dateTime) y app.js (renderAccessBar). No hay prueba automatizada.',rec:'Pasar timeZone: America/Argentina/Tucuman al formatear.'},
+{id:'H-16',sev:'BAJO',t:'Las listas largas se cortan sin aviso',mod:'Panel · Reservas, Solicitudes, Pagos',
+steps:['Tener más de 500 reservas o solicitudes, o más de 1000 pagos en un período.'],
+exp:'Paginación o un aviso de que hay más resultados.',got:'El servidor devuelve como máximo 500 o 1000 filas; el «Total (n movimientos)» del historial puede no coincidir con el resumen del período.',
+ev:'Revisión de código: LIMIT 500/1000 en admin-events.js. No es un problema con el volumen actual.',rec:'Paginar o avisar cuando se alcanza el límite.'},
+];
+const order=['CRÍTICO','ALTO','MEDIO','BAJO'];
+const counts=order.map(s=>[s,F.filter(f=>f.sev===s).length]);
+document.getElementById('sevbars').innerHTML=counts.map(([s,n])=>`<div class="bar"><span>${s}</span><i style="width:${Math.max(n/8*100,4)}%;background:${C[s]}"></i><em>${n}</em></div>`).join('');
+document.getElementById('findings').innerHTML=F.map(f=>`<article class="find" style="--c:${C[f.sev]}" id="${f.id}">
+<span class="sev ${f.sev}">${f.sev}</span> <b>${f.id}</b><h3>${esc(f.t)}</h3><dl>
+<dt>Módulo afectado</dt><dd>${esc(f.mod)}</dd>
+<dt>Pasos para reproducirlo</dt><dd><ol>${f.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol></dd>
+<dt>Resultado esperado</dt><dd>${esc(f.exp)}</dd>
+<dt>Resultado obtenido</dt><dd>${esc(f.got)}</dd>
+<dt>Evidencia</dt><dd>${esc(f.ev)}</dd>
+<dt>Gravedad</dt><dd>${f.sev}</dd>
+<dt>Recomendación</dt><dd>${esc(f.rec)}</dd></dl></article>`).join('');
+
+const S=[
+['Formulario público (API)','qa/api.qa.test.js',[
+['PUB-01','Formulario vacío: 400, indica el campo, no guarda',1],['PUB-02','Cada campo obligatorio vacío es rechazado',1],['PUB-03','Teléfonos inválidos rechazados, válidos aceptados',1],['PUB-04','Textos demasiado largos rechazados; en el límite, aceptados',1],['PUB-05','Fechas de hoy, pasadas, inexistentes o a más de 2 años',1],['PUB-06','Invitados, duración, hora y tipo fuera de rango',1],['PUB-07','Servicios inexistentes o desactivados',1],['PUB-08','Fecha ocupada, superposición parcial y madrugada → 409',1],['PUB-09','Calendario público marca la madrugada siguiente',0,'H-09'],['PUB-10','Solicitudes duplicadas',0,'H-08'],['PUB-11','5 errores no bloquean al cliente',0,'H-07'],['PUB-12','Anti-spam: la sexta solicitud seguida → 429',1],['PUB-13','Campo trampa para bots',1],['PUB-14','HTML/JS guardado como texto, nunca publicado',1],['PUB-15','La API pública no expone datos privados',1],['PUB-16','Parámetros malformados, JSON roto, cuerpo enorme',1]]],
+['Seguridad y permisos','qa/api.qa.test.js',[
+['SEC-01','Sin sesión: 16 rutas del panel → 401 sin datos',1],['SEC-02','Cookie inventada → 401',1],['SEC-03','CSRF: sin encabezado u otro origen → 403',1],['SEC-04','Cookie HttpOnly/SameSite y cabeceras (local)',1],['SEC-05','Login: mismo mensaje para usuario o clave mal',1],['SEC-06','/users no devuelve hashes',1],['SEC-07','Cerrar sesión invalida el token copiado',1],['SEC-08','Sesión vencida → 401',1],['SEC-09','Solo lectura: 9 escrituras distintas → 403',1],['SEC-10','Mayúsculas en la ruta (escalada)',0,'H-01'],['SEC-11','Barra final en la ruta',0,'H-02'],['SEC-12','Usuario desactivado pierde la sesión al instante',1],['SEC-13','Límite de login con ingresos correctos',0,'H-10'],['SEC-14','No se puede salir de la carpeta de fotos',1]]],
+['Lógica de negocio','qa/api.qa.test.js',[
+['LOG-01','Dos confirmadas en el mismo horario',1],['LOG-02','Dos confirmaciones simultáneas → solo una',1],['LOG-03','Superposición parcial, medianoche, contigua y margen',1],['LOG-04','En trámite no bloquea; al confirmar una, la otra no',1],['LOG-05','Pagos parciales, exceso, negativos, ajustes, saldo exacto',1],['LOG-06','Dos pagos simultáneos que superan el saldo',1],['LOG-07','Bajar precio bajo lo cobrado; editar y borrar pagos',1],['LOG-08','Cancelar libera la fecha (también la pública)',1],['LOG-09','No finalizar futuros; no borrar con pagos ni clientes con reservas',1],['LOG-10','Aprobar solicitud: datos correctos; no aprobar dos veces',1],['LOG-11','Dos aprobaciones simultáneas → una reserva',1],['LOG-12','Aprobar confirmada en horario ya ocupado → 409',1],['LOG-13','Clientes repetidos',0,'H-11'],['LOG-14','Aprobar con cliente existente (flujo del panel)',1],['LOG-15','Buscar reservas por teléfono sin formato',0,'H-12'],['LOG-16','Dashboard, finanzas e historial coinciden',1],['LOG-17','"Hoy" es la fecha de Tucumán',1],['LOG-18','Persistencia al reabrir la base',1],['LOG-19','Servicios desactivados no se publican ni se piden',1],['LOG-20','Enlaces solo https y mensajes entendibles',0,'H-13']]],
+['Punta a punta en el navegador','qa/e2e.qa.test.js',[
+['E2E-01','Panel con base vacía: 9 secciones sin errores ni desbordes (320 px)',1],['E2E-02','Formulario vacío: errores marcados, foco, nada guardado',1],['E2E-03','Solicitud válida: referencia y datos exactos en la base',1],['E2E-04','Doble clic y Enter: una sola solicitud',1],['E2E-05','Recargar y volver atrás no reenvía',1],['E2E-06','«Enviar otra solicitud» limpia el formulario',1],['E2E-07','Fecha ocupada: aviso y error junto al campo',1],['E2E-08','Sin conexión al enviar',0,'H-06'],['E2E-09','Error 500: mensaje amable, botón habilitado',1],['E2E-10','API caída: aviso y calendario igual dibujado',1],['E2E-11','Sitio en 320 px sin desbordes',1],['E2E-12','Celular en otra zona horaria',1],['E2E-13','Aprobar → reserva → calendario → pago → saldo, en la interfaz',1],['E2E-14','Pago mayor al saldo desde la interfaz',1],['E2E-15','Panel sin conexión: mensaje en español',1],['E2E-16','Sesión vencida durante el uso → login con aviso',1],['E2E-17','Nombres larguísimos sin espacios',0,'H-14'],['E2E-18','Atrás/adelante del navegador en el panel',1],['E2E-19','Búsqueda de clientes desde la interfaz',1]]],
+['Arranque del servidor','qa/startup.qa.test.js',[['ARR-01','Dos instancias a la vez no duplican servicios',0,'H-04'],['ARR-02','Migración con dos instancias a la vez',0,'H-05']]],
+['Producción (solo lectura)','curl a quintaleon.vercel.app',[['PROD-01','Rutas del panel sin sesión → 401 (incluida /api/admin/Users)',1],['PROD-02','.env, base de datos y código del servidor → 404',1],['PROD-03','API pública solo con datos públicos',1],['PROD-04','Cabeceras de seguridad en las páginas',0,'H-03'],['PROD-05','Servicios públicos sin duplicados',0,'H-04']]],
+];
+document.getElementById('suites').innerHTML=S.map(([name,file,rows])=>{const ok=rows.filter(r=>r[2]).length;return `<h3 style="margin:26px 0 4px">${esc(name)} · ${ok}/${rows.length}</h3><p class="note">${esc(file)}</p>
+<table class="stack"><thead><tr><th>N.º</th><th>Prueba</th><th>Resultado</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${r[0]}</td><td>${esc(r[1])}</td><td>${r[2]?'<span class="okc">Aprobada</span>':`<span class="fail">Fallida</span> → <a href="#${r[3]}">${r[3]}</a>`}</td></tr>`).join('')}</tbody></table>`}).join('');
+
+const P=[
+['P-01','Concurrencia sobre Turso real (LOG-02, LOG-06, LOG-11)','Se verificó solo con SQLite local; Turso maneja las transacciones por red.','Una base Turso de pruebas, separada de la real.'],
+['P-02','Flujo completo en producción: formulario → panel → pago','Las reglas prohíben escribir en producción.','Un despliegue de prueba (Preview de Vercel) con su propia base.'],
+['P-03','Subir y borrar fotos en Vercel Blob real','Requiere escribir en el almacenamiento de producción.','Un Blob de pruebas.'],
+['P-04','Safari (iPhone) y Firefox','Solo Chromium está instalado en el entorno de pruebas.','Instalar WebKit/Firefox de Playwright o probar en equipos reales.'],
+['P-05','Celulares reales (Nubia Neo 2 y otros)','Solo emulación; el arreglo de los botones de las ventanas fue confirmado a mano por el usuario.','Recorrido manual con una lista de verificación.'],
+['P-06','Accesibilidad con lector de pantalla y contraste','No se hizo una revisión completa.','TalkBack/VoiceOver y una herramienta de contraste.'],
+['P-07','Vencimiento real de un usuario temporal en producción','Se simuló localmente cambiando la hora de vencimiento.','Crear un usuario de 2 minutos en el entorno de prueba.'],
+['P-08','Carga y estrés','Excluido por las reglas (sin ataques de denegación de servicio).','Una prueba de carga moderada en el entorno de prueba.'],
+['P-09','Límites anti-spam detrás del proxy de Vercel','Habría que enviar solicitudes reales a producción.','Entorno de prueba en Vercel.'],
+];
+document.getElementById('pending').innerHTML=P.map(p=>`<tr><td><span class="pend">${p[0]}</span></td><td>${esc(p[1])}</td><td>${esc(p[2])}</td><td>${esc(p[3])}</td></tr>`).join('');
+
+const R=[
+'<b>Acceso indebido a la configuración y a los usuarios</b> mientras siga H-01: cualquier usuario limitado puede hacerse administrador.',
+'<b>Solicitudes perdidas:</b> el anti-spam (H-07) y la falta de avisos automáticos de nuevas solicitudes pueden dejar clientes sin respuesta.',
+'<b>Faltan los datos reales del negocio en producción:</b> descripción, dirección, teléfono, WhatsApp, correo, capacidad y horario están vacíos; todos los servicios son de demostración y la galería no tiene fotos. Hoy un visitante no tiene por dónde contactar al salón fuera del formulario.',
+'<b>Sin copia de seguridad descargable:</b> si se borra algo por error o falla la base en la nube, no hay forma de recuperar los datos desde el panel.',
+'<b>Red compartida en la muestra:</b> con muchas personas en la misma red, los límites por IP (H-07 y H-10) pueden bloquear el formulario y el login durante la presentación.',
+'<b>Contraseñas simples en usuarios temporales:</b> son aceptables por la duración limitada, pero, sumadas a H-01, el riesgo aumenta.',
+'<b>Lo verificado en SQLite local puede no comportarse igual en Turso</b> ante operaciones simultáneas (P-01).',
+];
+document.getElementById('risks').innerHTML=R.map(r=>`<li>${r}</li>`).join('');
+const RC=[
+'Corregir H-01 y H-02 con permisos declarados en cada ruta, y volver a correr <code>qa/</code>: SEC-10 y SEC-11 deben pasar.',
+'Ajustar los límites (H-07, H-10) para que cuenten solo lo que corresponde y ofrecer WhatsApp o teléfono cuando se activa el límite.',
+'Hacer idempotente el arranque de la base (H-04, H-05) y borrar los servicios duplicados de producción.',
+'Agregar las cabeceras de seguridad en vercel.json (H-03) y el mensaje sin conexión del sitio público (H-06).',
+'Corregir los hallazgos de gravedad media y baja: duplicados (H-08, H-11), calendario después de la medianoche (H-09), búsqueda y textos (H-12 a H-16).',
+'Crear un entorno de prueba (Preview de Vercel con base Turso y Blob separados) para completar las pruebas pendientes P-01 a P-03, P-07 y P-09 sin tocar producción.',
+'Cargar los datos reales del salón antes de difundir la página, y sumar la copia de seguridad descargable.',
+'Agregar <code>qa/</code> a la suite habitual (por ejemplo, un script npm) para que cada cambio vuelva a verificar estos casos.',
+];
+document.getElementById('recs').innerHTML=RC.map(r=>`<li>${r}</li>`).join('');
+}
+</script>
+</body>
+</html>
