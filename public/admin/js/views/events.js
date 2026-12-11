@@ -78,6 +78,7 @@ export async function renderDetail(root, { id }) {
       try { const biz = await businessSettings(); whatsappDialog({ phone: e.client_phone, name: e.client_name, options: eventTemplates(e, biz), initial: e.status === 'confirmada' ? 'confirmation' : 'budget' }); } catch (err) { toast(err.message, 'error'); }
     } }),
     h('a', { class: 'btn', href: `#/reservas/${e.id}/presupuesto`, text: 'Presupuesto' }),
+    h('a', { class: 'btn', href: `#/reservas/${e.id}/proveedores`, text: 'Hoja para proveedores' }),
     h('a', { class: 'btn', href: `#/reservas/${e.id}/editar`, text: 'Editar' }),
     h('button', { class: 'btn', text: 'Cambiar estado', onclick: () => statusDialog(e, reload) }),
     e.status !== 'cancelada' ? h('button', { class: 'btn btn--danger', text: 'Cancelar reserva', onclick: () => cancelEvent(e, reload) }) : null,

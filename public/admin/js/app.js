@@ -8,6 +8,7 @@ import * as finance from './views/finance.js';
 import * as services from './views/services.js';
 import * as settings from './views/settings.js';
 import * as documents from './views/documents.js';
+import * as help from './views/help.js';
 
 const ROUTES = [
   [/^\/?$/, 'dashboard', dashboard.render],
@@ -19,12 +20,14 @@ const ROUTES = [
   [/^\/reservas\/(\d+)\/editar$/, 'reservas', events.renderForm],
   [/^\/reservas\/(\d+)\/presupuesto$/, 'reservas', documents.renderBudget],
   [/^\/reservas\/(\d+)\/recibo\/(\d+)$/, 'reservas', documents.renderReceipt],
+  [/^\/reservas\/(\d+)\/proveedores$/, 'reservas', documents.renderSupplierSheet],
   [/^\/calendario$/, 'calendario', calendar.render],
   [/^\/clientes$/, 'clientes', clients.renderList],
   [/^\/clientes\/(\d+)$/, 'clientes', clients.renderDetail],
   [/^\/finanzas$/, 'finanzas', finance.render],
   [/^\/servicios$/, 'servicios', services.render],
   [/^\/configuracion$/, 'configuracion', settings.render],
+  [/^\/ayuda$/, 'ayuda', help.render],
 ];
 
 let currentUser = null;

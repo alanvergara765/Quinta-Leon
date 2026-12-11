@@ -195,3 +195,65 @@ test('presupuesto, recibo y mensajes de WhatsApp desde la reserva', { skip: !pla
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('hoja para proveedores sin importes y ayuda del panel', { skip: !playwright && 'Playwright no está instalado' }, async () => {
+  const api = client(ctx.base);
+  await api.login(ADMIN);
+  const c = (await api.post('/api/admin/clients', { full_name: 'Rocío Proveedores', phone: '381 555-9911' })).data.client;
+  const ev = (await api.post('/api/admin/events', { client_id: c.id, event_type: 'Casamiento', event_date: addDays(today(), 90),
+    start_time: '21:00', end_time: '05:00', guests: 150, total_price: '1234567', status: 'confirmada', notes: 'Mesa dulce aparte' })).data.event;
+  await api.post(`/api/admin/events/${ev.id}/payments`, { payment_date: today(), method: 'efectivo', kind: 'sena', amount: '200000' });
+
+  const context = await browser.newContext({ ...playwright.devices['iPhone 13'] });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(`${ctx.base}/admin`);
+  await page.fill('input[name=username]', ADMIN.username);
+  await page.fill('input[name=password]', ADMIN.password);
+  await page.click('button[type=submit]');
+  await page.waitForSelector('#app:not([hidden])');
+
+  await page.goto(`${ctx.base}/admin#/reservas/${ev.id}`);
+  await page.click('a:has-text("Hoja para proveedores")');
+  await page.waitForSelector('.doc');
+  let sheet = await page.textContent('.doc');
+  assert.match(sheet, /Casamiento/);
+  assert.match(sheet, /150/);
+  assert.match(sheet, /termina al día siguiente/);
+  // Nunca importes, pagos ni datos del cliente salvo que se marquen
+  assert.doesNotMatch(sheet, /\$|1\.234\.567|200\.000|Saldo|Pagado/);
+  assert.doesNotMatch(sheet, /Rocío|555-9911|Mesa dulce/);
+  let wa = decodeURIComponent((await page.getAttribute('a:has-text("Enviar por WhatsApp")', 'href')).split('?text=')[1]);
+  assert.doesNotMatch(wa, /\$|Rocío/);
+
+  await page.check('label:has-text("nombre y teléfono del cliente") input');
+  await page.check('label:has-text("observaciones") input');
+  await page.fill('.doc-options textarea', 'Llegar 18 h');
+  sheet = await page.textContent('.doc');
+  assert.match(sheet, /Rocío Proveedores · Tel\. 381 555-9911/);
+  assert.match(sheet, /Mesa dulce aparte/);
+  assert.match(sheet, /Llegar 18 h/);
+  wa = decodeURIComponent((await page.getAttribute('a:has-text("Enviar por WhatsApp")', 'href')).split('?text=')[1]);
+  assert.match(wa, /Cliente: Rocío Proveedores/);
+  assert.match(wa, /Indicaciones: Llegar 18 h/);
+  await noHorizontalOverflow(page, 'hoja para proveedores');
+  await page.emulateMedia({ media: 'print' });
+  assert.equal(await page.isVisible('.doc-options'), false);
+  await page.emulateMedia({ media: 'screen' });
+
+  // Ayuda: desde el menú, con buscador
+  await page.click('#menuBtn');
+  await page.click('#sideNav a[data-route="ayuda"]');
+  await page.waitForSelector('.help-item');
+  await page.fill('.help-search', 'sena');
+  const visible = await page.$$eval('.help-item', (els) => els.filter((d) => !d.hidden).map((d) => d.querySelector('summary').textContent));
+  assert.ok(visible.some((t) => /seña o un pago/.test(t)), visible.join(' | '));
+  assert.ok(visible.length < 6);
+  await page.fill('.help-search', 'xyzxyz');
+  assert.equal(await page.isVisible('.help .empty'), true);
+  await page.fill('.help-search', '');
+  await noHorizontalOverflow(page, 'ayuda');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

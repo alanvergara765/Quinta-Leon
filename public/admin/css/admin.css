@@ -453,3 +453,34 @@ table.table { width: 100%; border-collapse: collapse; font-size: .9rem; }
   .doc__table th:nth-child(3), .doc__table td:nth-child(3) { display: table-cell !important; }
   .doc__meta { text-align: right !important; }
 }
+
+/* Hoja para proveedores */
+.doc-options { width: min(820px, 100%); }
+.doc-options .check-inline { margin: .35rem 0; }
+.doc__facts { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem 1.2rem; margin: 1.3rem 0; }
+.doc__fact { border-left: 3px solid #d6b062; padding: .2rem .7rem; }
+.doc__fact span { display: block; font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; color: var(--d-muted); }
+.doc__fact strong { color: var(--d-ink); font-size: 1.02rem; }
+.doc__pre { white-space: pre-wrap; }
+@media (max-width: 640px) { .doc__facts { grid-template-columns: 1fr; } }
+@media print { .doc__facts { grid-template-columns: 1fr 1fr; } }
+
+/* Ayuda */
+.help-search { width: 100%; font: inherit; padding: .8rem 1rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); }
+.help-item { border-top: 1px solid var(--line); }
+.help-item:first-child { border-top: 0; }
+.help-item summary { cursor: pointer; padding: .9rem 1.2rem; font-weight: 600; list-style: none; display: flex; justify-content: space-between; gap: .8rem; }
+.help-item summary::-webkit-details-marker { display: none; }
+.help-item summary::after { content: '+'; color: var(--accent); font-weight: 700; font-size: 1.15rem; line-height: 1; }
+.help-item[open] summary::after { content: '−'; }
+.help-item__body { padding: 0 1.2rem 1rem; }
+.help-item__body p { margin: 0 0 .5rem; }
+.help-item ol { margin: 0 0 .6rem; padding-left: 1.3rem; }
+.help-item li { margin-bottom: .35rem; line-height: 1.5; }
+.help-tip { background: var(--info-bg); color: var(--info-ink); border-radius: 8px; padding: .55rem .8rem; font-size: .9rem; }
+.help-flow { margin: 0; padding-left: 1.3rem; line-height: 1.6; }
+.help-flow li { margin-bottom: .3rem; }
+.help-states { display: grid; grid-template-columns: max-content 1fr; gap: .5rem 1rem; margin: 0; }
+.help-states dt { font-weight: 600; }
+.help-states dd { margin: 0; color: var(--muted); }
+@media (max-width: 560px) { .help-states { grid-template-columns: 1fr; } .help-states dd { margin-bottom: .4rem; } }

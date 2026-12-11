@@ -121,3 +121,76 @@ export async function renderReceipt(root, { id, pid }) {
   const onWhatsApp = () => whatsappDialog({ phone: e.client_phone, name: e.client_name, options: [{ key: 'receipt', label: 'Recibo', text: templates.receipt(e, p, biz) }] });
   root.replaceChildren(h('div', { class: 'doc-page' }, toolbar(e, onWhatsApp, 'recibo'), paper));
 }
+
+/*
+ * Hoja del evento para proveedores (catering, sonido, decoración, etc.).
+ * Muestra solo lo que necesitan para trabajar: fecha, horario, invitados y servicios.
+ * Nunca incluye importes ni pagos. El contacto del cliente y las observaciones
+ * se agregan solo si el propietario lo marca; las indicaciones no se guardan.
+ */
+export async function renderSupplierSheet(root, { id }) {
+  const [{ event: e }, biz] = await Promise.all([api(`/api/admin/events/${id}`), businessSettings()]);
+  setTitle(`Hoja para proveedores – Reserva #${e.id}`);
+  const nextDay = e.end_at.slice(0, 10) !== e.event_date;
+  const opts = { contact: false, notes: false, extra: '' };
+
+  const paperWrap = h('div');
+  const build = () => h('article', { class: 'doc', 'aria-label': 'Hoja del evento para proveedores' },
+    letterhead(biz, 'Hoja del evento', `${pad(e.id)}`, dateShort(todayLocal())),
+    e.status === 'cancelada' ? h('div', { class: 'doc__void', text: 'Evento cancelado' }) : null,
+    h('div', { class: 'doc__facts' },
+      fact('Evento', e.event_type),
+      fact('Fecha', dateWords(e.event_date)),
+      fact('Horario', `De ${e.start_time} a ${e.end_time} h${nextDay ? ' (termina al día siguiente)' : ''}`),
+      fact('Invitados', `${e.guests} (aprox.)`),
+      fact('Lugar', [biz.business_name || 'Quinta León', biz.address, biz.city].filter(Boolean).join(' – ')),
+      fact('Estado', STATUS[e.status])),
+    h('h3', { class: 'doc__section', text: 'Servicios del evento' }),
+    e.services.length
+      ? h('table', { class: 'doc__table' },
+        h('thead', {}, h('tr', {}, h('th', { text: 'Servicio' }), h('th', { class: 'num', text: 'Cant.' }))),
+        h('tbody', {}, e.services.map((s) => h('tr', {}, h('td', { text: s.name }), h('td', { class: 'num', text: s.quantity })))))
+      : h('p', { class: 'doc__muted', text: 'Sin servicios adicionales cargados.' }),
+    opts.contact ? [h('h3', { class: 'doc__section', text: 'Contacto del cliente' }),
+      h('p', { text: `${e.client_name} · Tel. ${e.client_phone}` })] : null,
+    opts.notes && e.notes ? [h('h3', { class: 'doc__section', text: 'Observaciones' }), h('p', { class: 'doc__pre', text: e.notes })] : null,
+    opts.extra.trim() ? [h('h3', { class: 'doc__section', text: 'Indicaciones para el proveedor' }), h('p', { class: 'doc__pre', text: opts.extra.trim() })] : null,
+    h('div', { class: 'doc__notes' },
+      h('p', { text: `Consultas: ${[biz.phone && `Tel. ${biz.phone}`, biz.whatsapp && `WhatsApp ${biz.whatsapp}`].filter(Boolean).join(' · ') || 'comunicarse con el salón'}.` })),
+    h('footer', { class: 'doc__foot', text: `${biz.business_name || 'Quinta León'} · Hoja para proveedores · Reserva #${e.id}` }));
+  const redraw = () => paperWrap.replaceChildren(build());
+
+  const shareText = () => [
+    `*${biz.business_name || 'Quinta León'} – ${e.event_type}*`,
+    `Fecha: ${dateWords(e.event_date)}`,
+    `Horario: de ${e.start_time} a ${e.end_time} h${nextDay ? ' (termina al día siguiente)' : ''}`,
+    `Invitados: ${e.guests} aprox.`,
+    biz.address ? `Lugar: ${[biz.address, biz.city].filter(Boolean).join(', ')}` : null,
+    e.services.length ? `Servicios: ${e.services.map((s) => (s.quantity > 1 ? `${s.name} x${s.quantity}` : s.name)).join(', ')}` : null,
+    opts.contact ? `Cliente: ${e.client_name} (${e.client_phone})` : null,
+    opts.notes && e.notes ? `Observaciones: ${e.notes}` : null,
+    opts.extra.trim() ? `Indicaciones: ${opts.extra.trim()}` : null,
+  ].filter(Boolean).join('\n');
+  const waBtn = h('a', { class: 'btn btn--ok', target: '_blank', rel: 'noopener', text: 'Enviar por WhatsApp' });
+  const refresh = () => { redraw(); waBtn.href = `https://wa.me/?text=${encodeURIComponent(shareText())}`; };
+
+  const check = (key, label) => h('label', { class: 'check-inline' },
+    h('input', { type: 'checkbox', onchange: (ev) => { opts[key] = ev.target.checked; refresh(); } }), label);
+  const options = h('div', { class: 'card no-print doc-options' }, h('div', { class: 'card__body' },
+    h('p', { class: 'small muted', style: { marginTop: 0 }, text: 'Esta hoja no muestra precios ni pagos. Elegí qué más querés compartir:' }),
+    check('contact', 'Incluir nombre y teléfono del cliente'),
+    e.notes ? check('notes', 'Incluir las observaciones de la reserva') : null,
+    h('label', { class: 'field', style: { marginTop: '.6rem' } }, h('span', { text: 'Indicaciones para el proveedor (opcional, no se guardan)' }),
+      h('textarea', { rows: 2, maxlength: 600, placeholder: 'Ej.: llegar a las 18 h para armar; ingreso por el portón lateral.', oninput: (ev) => { opts.extra = ev.target.value; refresh(); } }))));
+
+  const bar = h('div', { class: 'doc-toolbar no-print' },
+    h('a', { class: 'btn', href: `#/reservas/${e.id}`, text: '← Volver a la reserva' }),
+    h('div', { class: 'spacer' }),
+    waBtn,
+    h('button', { class: 'btn btn--primary', type: 'button', text: 'Imprimir / Guardar PDF', onclick: () => window.print() }),
+    h('p', { class: 'doc-toolbar__hint muted small', text: '"Enviar por WhatsApp" abre WhatsApp para que elijas el contacto del proveedor.' }));
+  refresh();
+  root.replaceChildren(h('div', { class: 'doc-page' }, bar, options, paperWrap));
+}
+
+const fact = (label, value) => h('div', { class: 'doc__fact' }, h('span', { text: label }), h('strong', { text: value }));
