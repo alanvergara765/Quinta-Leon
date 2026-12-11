@@ -83,7 +83,7 @@ export async function render(root) {
             h('td', { 'data-label': 'Tipo', text: KINDS[p.kind] }),
             h('td', { 'data-label': 'Método', text: METHODS[p.method] }),
             h('td', { 'data-label': 'Importe', class: `num right ${p.amount_cents < 0 ? 'money-due' : ''}`, text: money(p.amount_cents) })))),
-          h('tfoot', {}, h('tr', {}, h('td', { colspan: 4, text: `Total (${payments.length} movimientos)` }), h('td', { class: 'num right', text: money(sumShown) })))))
+          h('tfoot', {}, h('tr', {}, h('td', { colspan: 4, text: `Total (${payments.length} ${payments.length === 1 ? "movimiento" : "movimientos"})` }), h('td', { class: 'num right', text: money(sumShown) })))))
           : empty('No hay movimientos', 'No se registraron pagos en el período elegido.')),
     );
   }
