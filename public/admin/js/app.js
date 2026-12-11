@@ -194,6 +194,13 @@ $('#scrim').addEventListener('click', closeMenu);
 
 window.addEventListener('hashchange', route);
 
+// Alto visible real de la pantalla (sin las barras del navegador del celular), para que los
+// botones de abajo de las ventanas emergentes no queden tapados.
+const setAppHeight = () => document.documentElement.style.setProperty('--app-h', `${window.innerHeight}px`);
+setAppHeight();
+window.addEventListener('resize', setAppHeight);
+if (window.visualViewport) window.visualViewport.addEventListener('resize', setAppHeight);
+
 (async () => {
   try {
     const { user, timezone } = await api('/api/admin/me');

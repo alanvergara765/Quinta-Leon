@@ -285,6 +285,10 @@ test('usuario temporal de solo lectura: se crea desde el panel y entra sin poder
   await page.click('#userForm .chip:has-text("2 h")');
   await page.fill('#userForm input[name=password]', '12345');
   await noHorizontalOverflow(page, 'diálogo de usuario');
+  // El botón de guardar tiene que quedar dentro de la pantalla visible (no tapado por las barras del navegador)
+  const foot = await page.$eval('.modal__foot', (el) => ({ bottom: el.getBoundingClientRect().bottom, vh: window.innerHeight }));
+  assert.ok(foot.bottom <= foot.vh + 1, `pie del diálogo fuera de la pantalla: ${JSON.stringify(foot)}`);
+  assert.equal(await page.isVisible('.modal button:has-text("Crear usuario")'), true);
   await page.click('.modal button:has-text("Crear usuario")');
   await page.waitForSelector('.user-row:has-text("pepito")');
   const rowText = await page.textContent('.user-row:has-text("pepito")');

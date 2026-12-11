@@ -327,11 +327,11 @@ table.table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 
 /* Modal */
 .modal-backdrop { position: fixed; inset: 0; background: rgba(22, 18, 14, .5); z-index: 60; display: grid; place-items: center; padding: 16px; animation: fade .15s; }
-.modal { background: var(--surface); border-radius: 14px; width: min(var(--w, 620px), 100%); max-height: calc(100vh - 32px); display: flex; flex-direction: column; box-shadow: 0 30px 70px rgba(0, 0, 0, .3); }
+.modal { background: var(--surface); border-radius: 14px; width: min(var(--w, 620px), 100%); max-height: calc(100vh - 32px); max-height: calc(var(--app-h, 100dvh) - 32px); display: flex; flex-direction: column; box-shadow: 0 30px 70px rgba(0, 0, 0, .3); }
 .modal__head { display: flex; align-items: center; justify-content: space-between; padding: 1rem 1.2rem; border-bottom: 1px solid var(--line); gap: 1rem; }
 .modal__head h2 { font-size: 1.1rem; }
-.modal__body { padding: 1.2rem; overflow-y: auto; }
-.modal__foot { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .6rem; padding: .9rem 1.2rem; border-top: 1px solid var(--line); background: var(--surface-2); border-radius: 0 0 14px 14px; }
+.modal__body { padding: 1.2rem; overflow-y: auto; flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; }
+.modal__foot { flex: none; display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .6rem; padding: .9rem 1.2rem; border-top: 1px solid var(--line); background: var(--surface-2); border-radius: 0 0 14px 14px; }
 @keyframes fade { from { opacity: 0; } }
 
 /* Notificaciones */
@@ -385,8 +385,10 @@ table.table { width: 100%; border-collapse: collapse; font-size: .9rem; }
   .sr-head { display: none !important; }
   .service-row .sr-extra { grid-column: 2; }
   .modal-backdrop { padding: 0; place-items: end stretch; }
-  .modal { max-height: 94vh; border-radius: 14px 14px 0 0; width: 100%; }
-  .modal__foot { border-radius: 0; }
+  .modal-backdrop { height: 100dvh; height: var(--app-h, 100dvh); }
+  /* dvh = alto visible real: en celulares con barras del navegador (abajo o arriba), 94vh tapaba los botones */
+  .modal { max-height: 94vh; max-height: 94dvh; max-height: calc(var(--app-h, 100dvh) * .94); border-radius: 14px 14px 0 0; width: 100%; }
+  .modal__foot { border-radius: 0; padding-bottom: calc(.9rem + env(safe-area-inset-bottom)); }
   .modal__foot .btn { flex: 1; }
   .dl { grid-template-columns: 1fr; gap: .1rem; }
   .dl dd { margin-bottom: .5rem; }
