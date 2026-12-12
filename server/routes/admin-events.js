@@ -6,6 +6,8 @@ const v = require('../lib/validate');
 const ev = require('../lib/events');
 const { today, addDays, rangeFromDuration, monthBounds, eventRange } = require('../lib/time');
 const { findBlockingConflicts, findTentativeOverlaps } = require('../lib/availability');
+const { allow } = require('../auth');
+const phoneLib = require('../lib/phone');
 
 const router = express.Router();
 const db = () => dbm.get();
@@ -21,6 +23,10 @@ const EVENT_LIST_SQL = `
          ${PAID} AS paid_cents
   FROM events e JOIN clients c ON c.id = e.client_id`;
 
+/** Máximo de filas por lista. Si se alcanza, la respuesta lo indica (limit_reached) y el panel avisa. */
+const LIST_LIMIT = 500;
+const PAYMENTS_LIMIT = 1000;
+
 const withBalance = (rows) => rows.map((r) => ({ ...r, balance_cents: r.total_price_cents - r.paid_cents }));
 
 router.get('/events', async (req, res) => {
@@ -35,14 +41,17 @@ router.get('/events', async (req, res) => {
   if (req.query.when === 'upcoming') { where.push('e.event_date >= ?'); params.push(today()); }
   if (req.query.when === 'past') { where.push('e.event_date < ?'); params.push(today()); }
   if (req.query.q) {
-    const q = `%${String(req.query.q).trim().slice(0, 60)}%`;
-    where.push('(c.full_name LIKE ? OR c.phone LIKE ? OR e.event_type LIKE ?)');
-    params.push(q, q, q);
+    const raw = String(req.query.q).trim().slice(0, 60);
+    const q = `%${raw}%`;
+    const d = phoneLib.digits(raw);
+    // El teléfono se compara también por dígitos: "3815123456" encuentra "(381) 512-3456"
+    where.push(`(c.full_name LIKE ? OR c.phone LIKE ? OR e.event_type LIKE ? OR (? <> '' AND ${phoneLib.digitsSql('c.phone')} LIKE ?))`);
+    params.push(q, q, q, d, `%${d}%`);
   }
   if (req.query.balance === 'pending') where.push(`e.status NOT IN ('cancelada') AND e.total_price_cents > ${PAID}`);
   const order = req.query.when === 'past' ? 'e.start_at DESC' : 'e.start_at ASC';
-  const rows = await db().all(`${EVENT_LIST_SQL} ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY ${order} LIMIT 500`, ...params);
-  res.json({ events: withBalance(rows) });
+  const rows = await db().all(`${EVENT_LIST_SQL} ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY ${order} LIMIT ${LIST_LIMIT}`, ...params);
+  res.json({ events: withBalance(rows), limit: LIST_LIMIT, limit_reached: rows.length >= LIST_LIMIT });
 });
 
 router.get('/events/:id', async (req, res) => {
@@ -53,24 +62,24 @@ router.get('/events/:id', async (req, res) => {
   res.json({ event });
 });
 
-router.post('/events', async (req, res) => {
+router.post('/events', allow('staff'), async (req, res) => {
   const id = await ev.createEvent(db(), req.body || {});
   res.status(201).json({ event: await ev.getEvent(db(), id) });
 });
 
-router.put('/events/:id', async (req, res) => {
+router.put('/events/:id', allow('staff'), async (req, res) => {
   const id = v.id(req.params.id, 'La reserva');
   await ev.updateEvent(db(), id, req.body || {});
   res.json({ event: await ev.getEvent(db(), id) });
 });
 
-router.post('/events/:id/status', async (req, res) => {
+router.post('/events/:id/status', allow('staff'), async (req, res) => {
   const id = v.id(req.params.id, 'La reserva');
   await ev.changeStatus(db(), id, req.body || {});
   res.json({ event: await ev.getEvent(db(), id) });
 });
 
-router.delete('/events/:id', async (req, res) => {
+router.delete('/events/:id', allow('owner'), async (req, res) => {
   await ev.deleteEvent(db(), v.id(req.params.id, 'La reserva'));
   res.json({ ok: true });
 });
@@ -114,9 +123,9 @@ router.get('/requests', async (req, res) => {
   const rows = await db().all(`
     SELECT r.*, (SELECT COUNT(*) FROM request_services rs WHERE rs.request_id = r.id) AS services_count
     FROM requests r WHERE (? IS NULL OR r.status = ?)
-    ORDER BY CASE r.status WHEN 'pendiente' THEN 0 ELSE 1 END, r.created_at DESC LIMIT 500`, status, status);
+    ORDER BY CASE r.status WHEN 'pendiente' THEN 0 ELSE 1 END, r.created_at DESC LIMIT ${LIST_LIMIT}`, status, status);
   const counts = Object.fromEntries((await db().all('SELECT status, COUNT(*) n FROM requests GROUP BY status')).map((r) => [r.status, r.n]));
-  res.json({ requests: rows, counts });
+  res.json({ requests: rows, counts, limit: LIST_LIMIT, limit_reached: rows.length >= LIST_LIMIT });
 });
 
 router.get('/requests/:id', async (req, res) => {
@@ -131,7 +140,7 @@ router.get('/requests/:id', async (req, res) => {
   const digits = r.phone.replace(/\D/g, '').slice(-8);
   r.matching_clients = await db().all(`
     SELECT id, full_name, phone, email FROM clients
-    WHERE replace(replace(replace(replace(phone,' ',''),'-',''),'(',''),')','') LIKE ? OR full_name = ? COLLATE NOCASE LIMIT 5`,
+    WHERE ${phoneLib.digitsSql('phone')} LIKE ? OR full_name = ? COLLATE NOCASE LIMIT 5`,
   `%${digits}`, r.full_name);
   res.json({ request: r });
 });
@@ -140,7 +149,7 @@ router.get('/requests/:id', async (req, res) => {
  * Aprobar: crea (o reutiliza) el cliente y crea la reserva con el estado elegido.
  * Solo si el estado es "confirmada" la fecha queda bloqueada.
  */
-router.post('/requests/:id/approve', async (req, res) => {
+router.post('/requests/:id/approve', allow('staff'), async (req, res) => {
   const id = v.id(req.params.id, 'La solicitud');
   const r = await db().get('SELECT * FROM requests WHERE id = ?', id);
   if (!r) throw new v.HttpError(404, 'La solicitud no existe.');
@@ -173,7 +182,7 @@ router.post('/requests/:id/approve', async (req, res) => {
   res.status(201).json({ event: await ev.getEvent(db(), eventId) });
 });
 
-router.post('/requests/:id/reject', async (req, res) => {
+router.post('/requests/:id/reject', allow('staff'), async (req, res) => {
   const id = v.id(req.params.id, 'La solicitud');
   const r = await db().get('SELECT status FROM requests WHERE id = ?', id);
   if (!r) throw new v.HttpError(404, 'La solicitud no existe.');
@@ -183,7 +192,7 @@ router.post('/requests/:id/reject', async (req, res) => {
   res.json({ ok: true });
 });
 
-router.post('/requests/:id/reopen', async (req, res) => {
+router.post('/requests/:id/reopen', allow('staff'), async (req, res) => {
   const id = v.id(req.params.id, 'La solicitud');
   const r = await db().get('SELECT status FROM requests WHERE id = ?', id);
   if (!r) throw new v.HttpError(404, 'La solicitud no existe.');
@@ -192,7 +201,7 @@ router.post('/requests/:id/reopen', async (req, res) => {
   res.json({ ok: true });
 });
 
-router.delete('/requests/:id', async (req, res) => {
+router.delete('/requests/:id', allow('owner'), async (req, res) => {
   const id = v.id(req.params.id, 'La solicitud');
   const r = await db().get('SELECT status FROM requests WHERE id = ?', id);
   if (!r) throw new v.HttpError(404, 'La solicitud no existe.');
@@ -203,18 +212,18 @@ router.delete('/requests/:id', async (req, res) => {
 
 /* ------------------------------ Pagos ------------------------------ */
 
-router.post('/events/:id/payments', async (req, res) => {
+router.post('/events/:id/payments', allow('staff'), async (req, res) => {
   const id = v.id(req.params.id, 'La reserva');
   await ev.addPayment(db(), id, req.body || {}, req.user.id);
   res.status(201).json({ event: await ev.getEvent(db(), id) });
 });
 
-router.put('/payments/:id', async (req, res) => {
+router.put('/payments/:id', allow('staff'), async (req, res) => {
   const eventId = await ev.updatePayment(db(), v.id(req.params.id, 'El pago'), req.body || {});
   res.json({ event: await ev.getEvent(db(), eventId) });
 });
 
-router.delete('/payments/:id', async (req, res) => {
+router.delete('/payments/:id', allow('owner'), async (req, res) => {
   const eventId = await ev.deletePayment(db(), v.id(req.params.id, 'El pago'));
   res.json({ event: await ev.getEvent(db(), eventId) });
 });
@@ -234,8 +243,8 @@ router.get('/payments', async (req, res) => {
     SELECT p.*, e.event_type, e.event_date, c.full_name AS client_name
     FROM payments p JOIN events e ON e.id = p.event_id JOIN clients c ON c.id = e.client_id
     WHERE p.payment_date BETWEEN ? AND ? AND (? IS NULL OR p.method = ?)
-    ORDER BY p.payment_date DESC, p.id DESC LIMIT 1000`, from, to, method, method);
-  res.json({ payments: rows, from, to });
+    ORDER BY p.payment_date DESC, p.id DESC LIMIT ${PAYMENTS_LIMIT}`, from, to, method, method);
+  res.json({ payments: rows, from, to, limit: PAYMENTS_LIMIT, limit_reached: rows.length >= PAYMENTS_LIMIT });
 });
 
 /** Resumen financiero del período + estado general de cobranzas. */

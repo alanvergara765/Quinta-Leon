@@ -26,7 +26,7 @@ function businessCard(settings) {
         : input(k, { value: settings[k] || '', type: o.type || 'text', min: o.type === 'number' ? 0 : null, step: o.type === 'number' ? '0.5' : null });
       return field(label, ctrl, { hint: o.hint, span: o.span, required: o.required });
     })),
-    h('div', { class: 'toolbar', style: { margin: 0 } }, h('span', { class: 'spacer' }), h('button', { perm: 'admin', class: 'btn btn--primary', type: 'submit', text: 'Guardar datos del negocio' })));
+    h('div', { class: 'toolbar', style: { margin: 0 } }, h('span', { class: 'spacer' }), h('button', { perm: 'owner', class: 'btn btn--primary', type: 'submit', text: 'Guardar datos del negocio' })));
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     clearErrors(form);
@@ -52,7 +52,7 @@ async function galleryCard() {
   const capI = input('caption', { maxlength: 160, placeholder: 'Ej.: Salón principal' });
   const form = h('form', { class: 'form-grid', novalidate: true },
     field('Foto (JPG, PNG o WEBP, hasta 4 MB)', fileI), field('Descripción (opcional)', capI),
-    h('div', { class: 'span-all' }, h('button', { perm: 'admin', class: 'btn btn--accent', type: 'submit', text: 'Subir foto' })));
+    h('div', { class: 'span-all' }, h('button', { perm: 'owner', class: 'btn btn--accent', type: 'submit', text: 'Subir foto' })));
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!fileI.files.length) { toast('Elegí una imagen.', 'error'); return; }
@@ -73,8 +73,8 @@ async function galleryCard() {
           h('div', { class: 'thumb__body' },
             h('label', { class: 'thumb__label' }, h('span', { text: 'Descripción' }), cap),
             h('div', { class: 'thumb__row' }, h('label', { class: 'thumb__label thumb__order', title: 'Las fotos se muestran de menor a mayor número' }, h('span', { text: 'Orden' }), ord),
-            h('button', { perm: 'admin', class: 'btn btn--sm', text: 'Guardar', onclick: async () => { try { await api(`/api/admin/gallery/${img.id}`, { method: 'PUT', body: { caption: cap.value, sort_order: ord.value || 0 } }); toast('Foto actualizada.'); } catch (err) { toast(err.message, 'error'); } } }),
-            h('button', { perm: 'admin', class: 'btn btn--sm btn--danger', text: 'Quitar', onclick: async () => {
+            h('button', { perm: 'owner', class: 'btn btn--sm', text: 'Guardar', onclick: async () => { try { await api(`/api/admin/gallery/${img.id}`, { method: 'PUT', body: { caption: cap.value, sort_order: ord.value || 0 } }); toast('Foto actualizada.'); } catch (err) { toast(err.message, 'error'); } } }),
+            h('button', { perm: 'owner', class: 'btn btn--sm btn--danger', text: 'Quitar', onclick: async () => {
               if (!await confirmDialog({ title: 'Quitar foto', message: 'La foto se eliminará del sitio.', confirmText: 'Quitar', danger: true })) return;
               try { await api(`/api/admin/gallery/${img.id}`, { method: 'DELETE' }); toast('Foto eliminada.'); reload(); } catch (err) { toast(err.message, 'error'); }
             } }))));
@@ -82,21 +82,8 @@ async function galleryCard() {
   return card;
 }
 
-/* Usuarios del panel: permisos y acceso temporal */
-const PERMS = [
-  ['create', 'Crear', 'Cargar reservas, clientes, pagos y servicios; aprobar solicitudes.'],
-  ['edit', 'Modificar', 'Editar datos, cambiar estados, cancelar reservas, rechazar solicitudes.'],
-  ['delete', 'Borrar', 'Eliminar reservas, pagos, clientes, servicios y solicitudes.'],
-  ['admin', 'Configuración y usuarios', 'Cambiar los datos del sitio, las fotos y los usuarios del panel.'],
-];
-const PRESETS = [['Solo ver', []], ['Ver, crear y modificar', ['create', 'edit']], ['Todo', ['create', 'edit', 'delete', 'admin']]];
+/* Usuarios del panel: cuenta principal y usuarios adicionales (sin permisos individuales) */
 const QUICK_TIMES = [['30 min', 30], ['1 h', 60], ['2 h', 120], ['8 h', 480], ['24 h', 1440]];
-
-function permSummary(perms) {
-  if (!perms.length) return 'Solo ver';
-  if (perms.length === 4) return 'Todo';
-  return `Ver, ${PERMS.filter(([k]) => perms.includes(k)).map(([, l]) => l.toLowerCase()).join(', ').replace(/, ([^,]*)$/, ' y $1')}`;
-}
 
 function timeLeft(ms) {
   const min = Math.ceil(ms / 60000);
@@ -108,13 +95,6 @@ function timeLeft(ms) {
 function userDialog(u, reload, skew) {
   const isNew = !u;
   const wasTemp = Boolean(u && u.expires_at);
-  const checks = PERMS.map(([k, label, desc]) => h('label', { class: 'perm-check' },
-    h('input', { type: 'checkbox', name: 'perm', value: k, checked: u ? u.permissions.includes(k) : false }),
-    h('span', {}, h('strong', { text: label }), h('small', { text: desc }))));
-  const setPerms = (list) => checks.forEach((c) => { c.querySelector('input').checked = list.includes(c.querySelector('input').value); });
-  const presetBar = h('div', { class: 'chips' }, h('span', { class: 'small muted', text: 'Rápido:' }),
-    PRESETS.map(([label, list]) => h('button', { type: 'button', class: 'chip', text: label, onclick: () => setPerms(list) })));
-
   const hoursI = input('hours', { type: 'number', min: 0, max: 24, inputmode: 'numeric', value: wasTemp ? '' : 2 });
   const minsI = input('minutes', { type: 'number', min: 0, max: 59, inputmode: 'numeric', value: wasTemp ? '' : 0 });
   const setTime = (total) => { hoursI.value = Math.floor(total / 60); minsI.value = total % 60; };
@@ -125,31 +105,23 @@ function userDialog(u, reload, skew) {
     h('p', { class: 'small muted', style: { margin: 0 }, text: 'Máximo 24 horas. El tiempo empieza a contar cuando tocás Guardar; al terminar, el usuario sale del panel y ya no puede entrar.' }));
   const accessSel = h('select', { name: 'access' }, h('option', { value: 'temp', text: 'Temporal (de 1 minuto a 24 horas)' }), h('option', { value: 'perm', text: 'Permanente (sin vencimiento)' }));
   accessSel.value = isNew || wasTemp ? 'temp' : 'perm';
-
-  const pwHint = h('small', { class: 'field__hint' });
-  const pw = input('password', { type: 'text', autocomplete: 'new-password', placeholder: isNew ? '' : 'Dejala vacía para no cambiarla' });
-  const syncAccess = () => {
-    const temp = accessSel.value === 'temp';
-    tempBox.hidden = !temp;
-    pwHint.textContent = temp ? 'Mínimo 5 caracteres (ej.: 12345). Como el acceso vence solo, se permite una contraseña simple.'
-      : 'Mínimo 10 caracteres, con letras y números.';
-  };
+  const syncAccess = () => { tempBox.hidden = accessSel.value !== 'temp'; };
   accessSel.addEventListener('change', syncAccess);
   syncAccess();
+  const pw = input('password', { type: 'text', autocomplete: 'new-password', placeholder: isNew ? '' : 'Dejala vacía para no cambiarla' });
 
   const form = h('form', { class: 'form', id: 'userForm', novalidate: true },
+    h('div', { class: 'alert alert--info' }, h('strong', { text: 'Usuario adicional. ' }),
+      'Puede atender solicitudes, cargar y modificar reservas, cancelarlas, registrar pagos y manejar clientes y servicios. ',
+      'No puede eliminar registros, cambiar la configuración del sitio ni administrar usuarios.'),
     field('Nombre', input('full_name', { required: true, maxlength: 80, value: u ? u.full_name : '' }), { required: true }),
     isNew ? field('Usuario', input('username', { required: true, maxlength: 40, autocomplete: 'off', autocapitalize: 'none' }), { required: true, hint: 'Con este nombre entra al panel. Letras, números, punto o guion.' }) : null,
-    h('fieldset', { class: 'perm-set' }, h('legend', { text: 'Qué puede hacer' }), presetBar,
-      h('label', { class: 'perm-check is-fixed' }, h('input', { type: 'checkbox', checked: true, disabled: true }),
-        h('span', {}, h('strong', { text: 'Ver' }), h('small', { text: 'Siempre: puede ver todo el panel, incluidos pagos y clientes.' }))),
-      checks),
     field('Tiempo de acceso', accessSel),
     tempBox,
-    field(isNew ? 'Contraseña' : 'Nueva contraseña', h('div', { class: 'stack-xs' }, pw, pwHint), { required: isNew }));
+    field(isNew ? 'Contraseña' : 'Nueva contraseña (restablecer)', pw, { required: isNew, hint: 'Mínimo 10 caracteres, con letras y números.' }));
 
   const btn = h('button', { class: 'btn btn--primary', type: 'submit', form: 'userForm', text: isNew ? 'Crear usuario' : 'Guardar cambios' });
-  const m = modal({ title: isNew ? 'Nuevo usuario del panel' : `Editar a ${u.full_name}`, width: '520px', body: form, footer: [h('button', { class: 'btn', type: 'button', text: 'Volver', onclick: () => m.close() }), btn] });
+  const m = modal({ title: isNew ? 'Nuevo usuario adicional' : `Editar a ${u.full_name}`, width: '520px', body: form, footer: [h('button', { class: 'btn', type: 'button', text: 'Volver', onclick: () => m.close() }), btn] });
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     clearErrors(form);
@@ -160,10 +132,7 @@ function userDialog(u, reload, skew) {
     if (isNew && !f.username.value.trim()) return showFormError(form, { message: 'Escribí el nombre de usuario.', field: 'username' });
     if (temporary && (total < 1 || total > 1440 || !Number.isInteger(total))) return showFormError(form, { message: 'El tiempo de acceso debe ser de 1 minuto a 24 horas.', field: 'hours' });
     if (isNew && !pw.value) return showFormError(form, { message: 'Escribí una contraseña.', field: 'password' });
-    const body = {
-      full_name: f.full_name.value, permissions: checks.map((c) => c.querySelector('input')).filter((i) => i.checked).map((i) => i.value),
-      temporary, access_minutes: temporary ? total : null,
-    };
+    const body = { full_name: f.full_name.value, temporary, access_minutes: temporary ? total : null };
     if (isNew) body.username = f.username.value.trim();
     if (pw.value) body.password = pw.value;
     await withBusy(btn, async () => {
@@ -177,30 +146,31 @@ function userDialog(u, reload, skew) {
   });
 }
 
+/** Solo la cuenta principal ve y usa esta tarjeta. */
 async function usersCard() {
-  const [{ users, now }, { user: me }] = await Promise.all([api('/api/admin/users'), api('/api/admin/me')]);
+  const { users, now } = await api('/api/admin/users');
   const skew = (now || Date.now()) - Date.now();
   const card = h('div', { class: 'card' });
   const reload = async () => card.replaceWith(await usersCard());
-  const admin = can('admin');
   const row = (u) => {
     const left = u.expires_at ? u.expires_at - (Date.now() + skew) : null;
     const expired = left !== null && left <= 0;
+    const owner = u.role === 'owner';
     let status;
-    if (!u.active) status = h('span', { class: 'badge badge--off', text: 'Inactivo' });
+    if (owner) status = h('span', { class: 'badge st-confirmada', text: 'Cuenta principal' });
+    else if (!u.active) status = h('span', { class: 'badge badge--off', text: 'Inactivo' });
     else if (expired) status = h('span', { class: 'badge badge--off', text: 'Acceso vencido' });
     else if (left !== null) status = h('span', { class: 'badge st-sena_pendiente', text: `Temporal · ${timeLeft(left)}` });
     else status = h('span', { class: 'badge st-confirmada', text: 'Activo' });
-    const isMe = u.id === me.id;
     return h('li', { class: 'user-row' },
-      h('div', { class: 'grow' }, h('div', { class: 'cell-main' }, u.full_name, isMe ? h('span', { class: 'muted small', text: ' (vos)' }) : null),
-        h('div', { class: 'cell-sub', text: `Usuario: ${u.username} · Permisos: ${permSummary(u.permissions)}` }),
+      h('div', { class: 'grow' }, h('div', { class: 'cell-main' }, u.full_name, owner ? h('span', { class: 'muted small', text: ' (vos)' }) : null),
+        h('div', { class: 'cell-sub', text: `Usuario: ${u.username} · ID ${u.id} · ${owner ? 'Propietario' : 'Usuario adicional'}` }),
         h('div', { class: 'cell-sub', text: `Último ingreso: ${u.last_login_at ? dateTime(u.last_login_at) : 'nunca'}` })),
       status,
-      !isMe && admin ? h('div', { class: 'user-row__actions' },
+      !owner ? h('div', { class: 'user-row__actions' },
         h('button', { class: 'btn btn--sm', text: expired ? 'Renovar' : 'Editar', onclick: () => userDialog(u, reload, skew) }),
-        h('button', { class: 'btn btn--sm btn--ghost', text: u.active ? 'Desactivar' : 'Activar', onclick: async () => {
-          try { await api(`/api/admin/users/${u.id}/active`, { method: 'PUT', body: { active: !u.active } }); toast('Usuario actualizado.'); reload(); } catch (err) { toast(err.message, 'error'); }
+        h('button', { class: 'btn btn--sm btn--ghost', text: u.active ? 'Desactivar' : 'Reactivar', onclick: async () => {
+          try { await api(`/api/admin/users/${u.id}/active`, { method: 'PUT', body: { active: !u.active } }); toast(u.active ? 'Usuario desactivado: se cerraron sus sesiones.' : 'Usuario reactivado.'); reload(); } catch (err) { toast(err.message, 'error'); }
         } }),
         h('button', { class: 'btn btn--sm btn--ghost', text: 'Borrar', onclick: async () => {
           if (!await confirmDialog({ title: 'Borrar usuario', message: `¿Borrar el usuario "${u.username}"? Ya no va a poder entrar. Los pagos que haya cargado quedan registrados.`, confirmText: 'Borrar', danger: true })) return;
@@ -208,9 +178,22 @@ async function usersCard() {
         } })) : null);
   };
   card.append(h('div', { class: 'card__head' }, h('h2', { text: 'Usuarios del panel' }),
-    h('button', { perm: 'admin', class: 'btn btn--sm', text: '+ Nuevo usuario', onclick: () => userDialog(null, reload, skew) })),
+    h('button', { class: 'btn btn--sm', text: '+ Nuevo usuario', onclick: () => userDialog(null, reload, skew) })),
     users.length ? h('ul', { class: 'list' }, users.map(row)) : empty('Sin usuarios'));
   return card;
+}
+
+/** Mientras la cuenta principal no está asignada: lista de cuentas (solo lectura) y cómo asignarla. */
+function ownerSetupCard(users) {
+  return h('div', { class: 'card' },
+    h('div', { class: 'card__head' }, h('h2', { text: 'Cuenta principal sin asignar' })),
+    h('div', { class: 'card__body stack' },
+      h('p', { text: 'Hasta que el propietario indique cuál es su cuenta, nadie puede administrar usuarios, cambiar la configuración del sitio ni eliminar registros. El sistema no la elige solo.' }),
+      h('ul', { class: 'list' }, users.map((u) => h('li', { class: 'user-row' },
+        h('div', { class: 'grow' }, h('div', { class: 'cell-main', text: `ID ${u.id} · ${u.full_name}` }),
+          h('div', { class: 'cell-sub', text: `Usuario exacto: ${u.username_quoted} · Creado: ${dateTime(u.created_at)} · Último ingreso: ${u.last_login_at ? dateTime(u.last_login_at) : 'nunca'}` })),
+        h('span', { class: `badge ${u.active ? 'st-confirmada' : 'badge--off'}`, text: u.active ? 'Activo' : 'Inactivo' })))),
+      h('p', { class: 'small muted', text: 'Para asignarla: en Vercel, agregá la variable OWNER_USER_ID con el ID de tu cuenta y volvé a desplegar (o, con acceso a la base, ejecutá npm run owner -- --set ID). Tiene que ser una cuenta activa y sin vencimiento. Solo se puede asignar una vez.' })));
 }
 
 function passwordCard() {
@@ -233,12 +216,16 @@ function passwordCard() {
 
 export async function render(root) {
   setTitle('Configuración');
-  const { settings } = await api('/api/admin/settings');
-  const [gallery, users] = await Promise.all([galleryCard(), usersCard()]);
+  const [{ settings }, ownerState] = await Promise.all([api('/api/admin/settings'), api('/api/admin/system/owner')]);
+  const owner = can('owner');
+  const [gallery, users] = await Promise.all([galleryCard(), owner ? usersCard() : null]);
   const business = businessCard(settings);
-  if (!can('admin')) {
+  if (!owner) {
+    // Usuario adicional: ve la configuración pero no la cambia (el servidor también lo impide)
     business.querySelectorAll('input, textarea, select').forEach((el) => { el.disabled = true; });
     gallery.querySelectorAll('input, textarea, select').forEach((el) => { el.disabled = true; });
   }
-  root.replaceChildren(h('div', { class: 'stack' }, business, gallery, h('div', { class: 'grid-2' }, users, passwordCard())));
+  root.replaceChildren(h('div', { class: 'stack' },
+    !ownerState.assigned ? ownerSetupCard(ownerState.users) : null,
+    business, gallery, h('div', { class: 'grid-2' }, users, passwordCard())));
 }

@@ -20,10 +20,16 @@
   }
 
   async function api(url, options = {}) {
-    const res = await fetch(url, {
-      ...options,
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch', ...(options.headers || {}) },
-    });
+    let res;
+    try {
+      res = await fetch(url, {
+        ...options,
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch', ...(options.headers || {}) },
+      });
+    } catch {
+      // Sin internet o servidor inaccesible: mensaje claro (los datos del formulario no se borran)
+      throw new Error('No hay conexión a internet. Revisá tu conexión e intentá de nuevo; tus datos siguen cargados.');
+    }
     let data = {};
     try { data = await res.json(); } catch { /* respuesta vacía */ }
     if (!res.ok) {
@@ -335,6 +341,8 @@
       const res = await api('/api/public/requests', { method: 'POST', body: JSON.stringify(data) });
       form.hidden = true;
       $('#successRef').textContent = res.reference ? `(n.º ${res.reference})` : '';
+      // Si la misma solicitud ya estaba registrada, no se duplica: se avisa con su número
+      $('#formSuccess h3').textContent = res.duplicate ? 'Ya teníamos tu solicitud' : '¡Solicitud enviada!';
       const ok = $('#formSuccess');
       ok.hidden = false;
       ok.focus();

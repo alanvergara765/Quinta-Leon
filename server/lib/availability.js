@@ -54,11 +54,21 @@ async function publicMonthAvailability(db, ym) {
       AND start_at < ? AND ? < end_at
     ORDER BY start_at`, `${addDays(last, 1)} 00:00`, `${first} 00:00`);
   const days = {};
+  const add = (day, desde, hasta) => {
+    if (day < first || day > last) return;
+    (days[day] = days[day] || []).push({ desde, hasta });
+  };
   for (const r of rows) {
-    // Un evento que pasa la medianoche ocupa la noche del día en que empieza.
-    const day = r.start_at.slice(0, 10);
-    if (day < first || day > last) continue;
-    (days[day] = days[day] || []).push({ desde: r.start_at.slice(11), hasta: r.end_at.slice(11) });
+    const startDay = r.start_at.slice(0, 10);
+    const endDay = r.end_at.slice(0, 10);
+    const endTime = r.end_at.slice(11);
+    // El día en que empieza: franja completa del evento (por ejemplo, 21:00 a 05:00).
+    add(startDay, r.start_at.slice(11), endTime);
+    // Si pasa la medianoche, los días siguientes también quedan ocupados
+    // (la madrugada: de 00:00 a la hora de fin).
+    for (let d = addDays(startDay, 1); d <= endDay; d = addDays(d, 1)) {
+      if (d === endDay) { if (endTime > '00:00') add(d, '00:00', endTime); } else add(d, '00:00', '24:00');
+    }
   }
   return days;
 }

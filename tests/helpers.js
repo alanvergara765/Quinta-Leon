@@ -21,8 +21,9 @@ const ADMIN = { username: 'propietario', password: 'ClaveDePrueba2026' };
 async function start() {
   await dbm.whenReady();
   const db = dbm.get();
+  // Instalación nueva: el primer usuario queda registrado como cuenta principal (por su ID).
   if (!await db.get('SELECT id FROM users WHERE username = ?', ADMIN.username)) {
-    await db.run('INSERT INTO users (username, full_name, password_hash) VALUES (?, ?, ?)', ADMIN.username, 'Propietario', await auth.hashPassword(ADMIN.password));
+    await dbm.createFirstOwner(db, ADMIN.username, 'Propietario', await auth.hashPassword(ADMIN.password), 'pruebas');
   }
   const app = createApp();
   const server = await new Promise((r) => { const s = app.listen(0, () => r(s)); });

@@ -32,6 +32,27 @@ CREATE TABLE IF NOT EXISTS users (
   last_login_at TEXT
 );
 
+/*
+ * Cuenta principal (propietario). Se identifica por el ID interno del usuario, nunca por su nombre.
+ * Hay a lo sumo una fila (id = 1). El usuario no se puede borrar mientras sea el propietario
+ * (ON DELETE RESTRICT) ni desactivar o ponerle vencimiento (disparador de abajo).
+ * El sistema la completa solo al crear el PRIMER usuario de una instalación nueva; en una
+ * instalación que ya tenía usuarios queda vacía hasta que el propietario la asigne a mano.
+ */
+CREATE TABLE IF NOT EXISTS system_owner (
+  id          INTEGER PRIMARY KEY CHECK (id = 1),
+  user_id     INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE RESTRICT,
+  assigned_at TEXT NOT NULL DEFAULT (datetime('now')),
+  assigned_by TEXT NOT NULL
+);
+
+CREATE TRIGGER IF NOT EXISTS owner_cannot_be_disabled
+BEFORE UPDATE OF active, expires_at ON users
+WHEN NEW.id IN (SELECT user_id FROM system_owner) AND (NEW.active = 0 OR NEW.expires_at IS NOT NULL)
+BEGIN
+  SELECT RAISE(ABORT, 'La cuenta principal no se puede desactivar ni tener vencimiento.');
+END;
+
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY,
   user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -210,7 +231,7 @@ const DEFAULT_SETTINGS = {
   min_gap_hours: '0',
 };
 
-const SCHEMA_VERSION = '3';
+const SCHEMA_VERSION = '4';
 
 /**
  * Envoltura asíncrona sobre @libsql/client (SQLite local o Turso en la nube).
@@ -278,8 +299,37 @@ function connect(url, authToken) {
   return new Db(client, client);
 }
 
-/** Crea el esquema y los datos iniciales si todavía no existen (se ejecuta una vez por arranque). */
+/**
+ * Crea el esquema y los datos iniciales si todavía no existen (se ejecuta una vez por arranque).
+ * Puede correr en dos instancias a la vez sobre la misma base (en Vercel arrancan varias
+ * funciones juntas): cada paso es idempotente y, si la base está ocupada por la otra instancia,
+ * se reintenta.
+ */
 async function ensureSchema(db) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await ensureSchemaOnce(db);
+    } catch (err) {
+      if (attempt >= 8 || !isBusy(err)) throw err;
+      await new Promise((r) => setTimeout(r, 50 * attempt + Math.floor(Math.random() * 50)));
+    }
+  }
+}
+
+const isBusy = (err) => /SQLITE_BUSY|database is locked/i.test(`${err && err.code} ${err && err.message}`);
+
+/** ALTER TABLE … ADD COLUMN que no falla si otra instancia ya agregó la columna. */
+async function addColumn(db, table, column, ddl) {
+  const cols = (await db.all(`PRAGMA table_info(${table})`)).map((c) => c.name);
+  if (cols.includes(column)) return;
+  try {
+    await db.run(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
+  } catch (err) {
+    if (!/duplicate column name/i.test(err.message)) throw err;
+  }
+}
+
+async function ensureSchemaOnce(db) {
   let current = null;
   try {
     const row = await db.get("SELECT value FROM settings WHERE key = 'schema_version'");
@@ -290,14 +340,20 @@ async function ensureSchema(db) {
   const fresh = current === null;
   await db.exec(SCHEMA);
   // Versión 3: permisos y vencimiento de acceso por usuario (bases creadas antes)
-  const userCols = (await db.all('PRAGMA table_info(users)')).map((c) => c.name);
-  if (!userCols.includes('permissions')) await db.run("ALTER TABLE users ADD COLUMN permissions TEXT NOT NULL DEFAULT 'create,edit,delete,admin'");
-  if (!userCols.includes('expires_at')) await db.run('ALTER TABLE users ADD COLUMN expires_at INTEGER');
+  await addColumn(db, 'users', 'permissions', "TEXT NOT NULL DEFAULT 'create,edit,delete,admin'");
+  await addColumn(db, 'users', 'expires_at', 'INTEGER');
   for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) {
     await db.run('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)', k, v);
   }
-  // Los servicios de demostración se cargan UNA sola vez, al crear la base.
-  if (fresh) await seedDemoServices(db);
+  // Los servicios de demostración se cargan UNA sola vez, al crear la base. La marca se
+  // inserta en la misma transacción: si dos instancias llegan juntas, solo una los carga.
+  if (fresh) {
+    await db.transaction(async (tx) => {
+      const mark = await tx.run("INSERT OR IGNORE INTO settings (key, value) VALUES ('demo_services_seeded', '1')");
+      if (mark.changes) await seedDemoServices(tx);
+    });
+  }
+  // La versión se registra al final, cuando todos los pasos terminaron
   await db.run("INSERT INTO settings (key, value) VALUES ('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", SCHEMA_VERSION);
 }
 
@@ -313,6 +369,60 @@ async function seedDemoServices(db) {
   let i = 0;
   for (const [n, d, u] of demo) {
     await db.run('INSERT INTO services (name, description, price_cents, price_unit, active, is_demo, sort_order) VALUES (?, ?, NULL, ?, 1, 1, ?)', n, d, u, i++);
+  }
+}
+
+/* ------------------------------ Cuenta principal ------------------------------ */
+
+/** ID del usuario propietario, o null si todavía no se asignó. */
+async function getOwnerId(conn) {
+  const row = await conn.get('SELECT user_id FROM system_owner WHERE id = 1');
+  return row ? Number(row.user_id) : null;
+}
+
+/**
+ * Asigna la cuenta principal a un usuario, por su ID interno. Solo funciona si todavía no hay
+ * propietario: no sirve para "pasarse" la cuenta. El usuario tiene que existir, estar activo y
+ * no tener vencimiento. No modifica al usuario.
+ */
+async function assignOwner(conn, userId, source) {
+  const id = Number(userId);
+  if (!Number.isInteger(id) || id < 1) throw new Error('El ID del usuario no es válido.');
+  return conn.transaction(async (tx) => {
+    const current = await getOwnerId(tx);
+    if (current !== null) {
+      if (current === id) return id;
+      throw new Error(`La cuenta principal ya está asignada al usuario con ID ${current}.`);
+    }
+    const user = await tx.get('SELECT id, active, expires_at FROM users WHERE id = ?', id);
+    if (!user) throw new Error(`No existe un usuario con ID ${id}.`);
+    if (!user.active) throw new Error(`El usuario con ID ${id} está desactivado: no puede ser la cuenta principal.`);
+    if (user.expires_at != null) throw new Error(`El usuario con ID ${id} tiene acceso temporal: no puede ser la cuenta principal.`);
+    await tx.run('INSERT INTO system_owner (id, user_id, assigned_by) VALUES (1, ?, ?)', id, source);
+    return id;
+  });
+}
+
+/** Lista de usuarios para identificar la cuenta principal (solo lectura). El nombre va entre comillas para que se vean espacios. */
+async function ownerDiagnostics(conn) {
+  const users = await conn.all('SELECT id, username, full_name, active, expires_at, created_at, last_login_at FROM users ORDER BY id');
+  return {
+    owner_id: await getOwnerId(conn),
+    users: users.map((u) => ({ ...u, username_quoted: JSON.stringify(u.username), expires_at: u.expires_at == null ? null : Number(u.expires_at) })),
+  };
+}
+
+/**
+ * OWNER_USER_ID (opcional): el propietario indica a mano el ID de su cuenta. Solo se aplica si
+ * todavía no hay propietario; si ya hay uno distinto, se ignora y se avisa en el registro.
+ */
+async function applyOwnerFromEnv(conn) {
+  if (!config.ownerUserId) return;
+  try {
+    const id = await assignOwner(conn, config.ownerUserId, 'variable OWNER_USER_ID');
+    console.log(`Cuenta principal: usuario con ID ${id}.`);
+  } catch (err) {
+    console.error(`OWNER_USER_ID no se aplicó: ${err.message}`);
   }
 }
 
@@ -332,18 +442,38 @@ async function bootstrapAdmin(db) {
     const hash = await auth.hashPassword(config.adminPassword);
     const user = await db.get('SELECT id FROM users WHERE username = ?', config.adminUsername);
     if (user) {
-      await db.run("UPDATE users SET password_hash = ?, active = 1, permissions = 'create,edit,delete,admin', expires_at = NULL WHERE id = ?", hash, user.id);
+      // Solo cambia la contraseña y reactiva la cuenta: NO da privilegios de propietario.
+      await db.run('UPDATE users SET password_hash = ?, active = 1, expires_at = NULL WHERE id = ?', hash, user.id);
       await db.run('DELETE FROM sessions WHERE user_id = ?', user.id);
       console.log(`Clave del usuario "${config.adminUsername}" restablecida.`);
     } else {
-      await db.run('INSERT INTO users (username, full_name, password_hash) VALUES (?, ?, ?)', config.adminUsername, 'Administrador', hash);
-      console.log(`Usuario administrador "${config.adminUsername}" creado.`);
+      // Ya hay otros usuarios: este se crea como usuario adicional, nunca como propietario.
+      await db.run("INSERT INTO users (username, full_name, password_hash, permissions) VALUES (?, ?, ?, 'create,edit')", config.adminUsername, 'Administrador', hash);
+      console.log(`Usuario "${config.adminUsername}" creado como usuario adicional.`);
     }
     return;
   }
-  await db.run('INSERT INTO users (username, full_name, password_hash) VALUES (?, ?, ?)',
-    config.adminUsername, 'Administrador', await auth.hashPassword(config.adminPassword));
-  console.log(`Usuario administrador "${config.adminUsername}" creado.`);
+  try {
+    await createFirstOwner(db, config.adminUsername, 'Administrador', await auth.hashPassword(config.adminPassword), 'instalación inicial (ADMIN_USERNAME)');
+    console.log(`Usuario "${config.adminUsername}" creado como cuenta principal.`);
+  } catch (err) {
+    // Otra instancia que arrancó al mismo tiempo ya lo creó: no es un error.
+    if (!/ya tiene usuarios|UNIQUE/i.test(err.message) && !isBusy(err)) throw err;
+  }
+}
+
+/**
+ * Instalación nueva: crea el primer usuario y lo registra como cuenta principal, en una sola
+ * transacción que verifica que la base no tenga usuarios (si otra instancia se adelantó, falla).
+ */
+async function createFirstOwner(conn, username, fullName, hash, source) {
+  return conn.transaction(async (tx) => {
+    const { n } = await tx.get('SELECT COUNT(*) AS n FROM users');
+    if (n > 0) throw new Error('La base ya tiene usuarios: la cuenta principal se asigna a mano.');
+    const info = await tx.run('INSERT INTO users (username, full_name, password_hash) VALUES (?, ?, ?)', username, fullName, hash);
+    await tx.run('INSERT INTO system_owner (id, user_id, assigned_by) VALUES (1, ?, ?)', info.lastInsertRowid, source);
+    return info.lastInsertRowid;
+  });
 }
 
 let db = null;
@@ -362,6 +492,7 @@ function whenReady() {
       const conn = get();
       await ensureSchema(conn);
       await bootstrapAdmin(conn);
+      await applyOwnerFromEnv(conn);
     })().catch((err) => { ready = null; throw err; });
   }
   return ready;
@@ -381,5 +512,6 @@ function useDatabase(conn) {
 
 module.exports = {
   get, whenReady, open, useDatabase, bootstrapAdmin, SCHEMA_VERSION,
+  getOwnerId, assignOwner, ownerDiagnostics, createFirstOwner, applyOwnerFromEnv,
   EVENT_STATUSES, BLOCKING_STATUSES, PAYMENT_METHODS, PAYMENT_KINDS, REQUEST_STATUSES, DEFAULT_SETTINGS,
 };

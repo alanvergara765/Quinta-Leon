@@ -38,14 +38,22 @@ router.get('/availability', async (req, res) => {
   res.json({ month, today: today(), occupied: await publicMonthAvailability(dbm.get(), month) });
 });
 
-// Máximo 5 solicitudes por IP cada 15 minutos (evita spam).
+// Anti-spam: máximo 5 solicitudes GUARDADAS por conexión cada 15 minutos. Los intentos con
+// errores (teléfono mal escrito, fecha ocupada…) no cuentan para ese límite, así un cliente real
+// que se equivoca no queda bloqueado; para frenar abusos hay un tope amplio de 40 intentos.
 const requestLimiter = rateLimiter({
   name: 'solicitudes',
   windowMs: 15 * 60 * 1000, max: 5,
-  message: 'Recibimos varias solicitudes desde tu conexión. Esperá unos minutos o contactanos por teléfono.',
+  message: 'Ya recibimos varias solicitudes desde tu conexión. Esperá unos minutos o escribinos por WhatsApp o teléfono.',
+});
+const attemptLimiter = rateLimiter({
+  name: 'solicitudes-intentos',
+  windowMs: 15 * 60 * 1000, max: 40,
+  message: 'Demasiados intentos desde tu conexión. Esperá unos minutos o escribinos por WhatsApp o teléfono.',
 });
 
-router.post('/requests', requestLimiter, async (req, res) => {
+router.post('/requests', attemptLimiter, async (req, res) => {
+  await requestLimiter.check(req, res);
   const db = dbm.get();
   const b = req.body || {};
   // Campo trampa para bots: los humanos no lo ven ni lo completan.
@@ -78,6 +86,13 @@ router.post('/requests', requestLimiter, async (req, res) => {
     : [];
   if (validServices.length !== data.services.length) throw v.bad('Alguno de los servicios elegidos no está disponible.', 'services');
 
+  // Misma solicitud enviada otra vez (mismo teléfono, fecha y hora, todavía pendiente):
+  // no se duplica; se responde con el número de la que ya estaba.
+  const digits = (p) => String(p || '').replace(/\D/g, '');
+  const same = (await db.all("SELECT id, phone FROM requests WHERE status = 'pendiente' AND event_date = ? AND start_time = ?", data.event_date, data.start_time))
+    .find((r) => digits(r.phone) === digits(data.phone));
+  if (same) return res.status(200).json({ ok: true, reference: same.id, duplicate: true });
+
   const id = await db.transaction(async (tx) => {
     const info = await tx.run(`
       INSERT INTO requests (full_name, phone, email, event_type, event_date, start_time, duration_hours, guests, comments)
@@ -86,8 +101,9 @@ router.post('/requests', requestLimiter, async (req, res) => {
     for (const sid of validServices) await tx.run('INSERT INTO request_services (request_id, service_id) VALUES (?, ?)', info.lastInsertRowid, sid);
     return info.lastInsertRowid;
   });
+  await requestLimiter.hit(req);
   res.status(201).json({ ok: true, reference: id });
 });
 
-router.requestLimiter = requestLimiter;
+router.requestLimiter = { clear: async () => { await requestLimiter.clear(); await attemptLimiter.clear(); } };
 module.exports = router;

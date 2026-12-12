@@ -24,24 +24,16 @@ function hashPassword(plain) {
 }
 
 /**
- * Permisos del panel. Ver es siempre posible; el resto se otorga por usuario.
- *  create: crear reservas, clientes, pagos, servicios y aprobar solicitudes.
- *  edit:   modificar datos, cambiar estados, cancelar, rechazar.
- *  delete: borrar registros.
- *  admin:  configuración del sitio, galería y usuarios del panel.
+ * Perfiles del panel (no hay permisos individuales):
+ *  owner: la cuenta principal (propietario). Control total: usuarios, configuración del sitio,
+ *         galería y eliminación definitiva de registros.
+ *  staff: usuario adicional. Opera el negocio (solicitudes, reservas, pagos, clientes, servicios)
+ *         pero no administra usuarios, no cambia la configuración y no elimina definitivamente.
+ * El propietario se reconoce por su ID interno (tabla system_owner), nunca por el nombre.
  */
-const PERMISSIONS = ['create', 'edit', 'delete', 'admin'];
-const ALL_PERMISSIONS = PERMISSIONS.join(',');
-const parsePermissions = (s) => String(s || '').split(',').map((x) => x.trim()).filter((x) => PERMISSIONS.includes(x));
-/** Acceso temporal: como máximo 24 horas. */
+const ROLES = ['staff', 'owner'];
+/** Acceso temporal de usuarios adicionales: como máximo 24 horas. */
 const MAX_ACCESS_MINUTES = 24 * 60;
-
-/** Usuarios temporales: contraseña simple permitida (mínimo 5 caracteres), porque su acceso vence solo. */
-function checkTemporaryPassword(pw) {
-  if (typeof pw !== 'string' || pw.length < 5) return 'La contraseña debe tener al menos 5 caracteres.';
-  if (pw.length > 128) return 'La contraseña es demasiado larga.';
-  return null;
-}
 
 function checkPasswordStrength(pw) {
   if (typeof pw !== 'string' || pw.length < 10) return 'La contraseña debe tener al menos 10 caracteres.';
@@ -104,10 +96,13 @@ async function requireAuth(req, res, next) {
   if (!token) return next(new HttpError(401, 'Necesitás iniciar sesión.'));
   const db = dbm.get();
   const row = await db.get(`
-    SELECT u.id, u.username, u.full_name, u.active, u.permissions, u.expires_at AS user_expires_at, s.expires_at
+    SELECT u.id, u.username, u.full_name, u.active, u.expires_at AS user_expires_at, s.expires_at,
+           (o.user_id IS NOT NULL) AS is_owner
     FROM sessions s JOIN users u ON u.id = s.user_id
+    LEFT JOIN system_owner o ON o.id = 1 AND o.user_id = u.id
     WHERE s.token_hash = ?`, sha256(token));
-  const accessOver = row && row.user_expires_at != null && Number(row.user_expires_at) <= Date.now();
+  // El perfil se lee de la base en CADA petición: un cambio se aplica enseguida.
+  const accessOver = row && !row.is_owner && row.user_expires_at != null && Number(row.user_expires_at) <= Date.now();
   if (!row || row.expires_at < Date.now() || !row.active || accessOver) {
     if (row) await destroySession(token);
     clearSessionCookie(res);
@@ -115,35 +110,55 @@ async function requireAuth(req, res, next) {
   }
   req.user = {
     id: row.id, username: row.username, full_name: row.full_name,
-    permissions: parsePermissions(row.permissions),
-    access_expires_at: row.user_expires_at == null ? null : Number(row.user_expires_at),
+    role: row.is_owner ? 'owner' : 'staff',
+    access_expires_at: row.is_owner || row.user_expires_at == null ? null : Number(row.user_expires_at),
   };
   req.sessionToken = token;
   return next();
 }
 
-/** Qué permiso exige cada operación del panel (las consultas no exigen ninguno). */
-function requiredPermission(method, path) {
-  if (['GET', 'HEAD', 'OPTIONS'].includes(method)) return null;
-  if (path === '/me/password') return null; // cada uno puede cambiar su propia contraseña
-  if (/^\/(users|settings|gallery)(\/|$)/.test(path)) return 'admin';
-  if (method === 'DELETE') return 'delete';
-  if (method === 'POST' && /^\/(clients|events|services|events\/\d+\/payments|requests\/\d+\/approve)$/.test(path)) return 'create';
-  return 'edit';
+const OWNER_ONLY = 'Esta acción está reservada a la cuenta principal del propietario.';
+
+/**
+ * Perfil exigido por una ruta del panel. Se declara en CADA ruta que modifica datos:
+ *   router.post('/clients', allow('staff'), handler)   // cualquier usuario del panel
+ *   router.delete('/clients/:id', allow('owner'), h)   // solo la cuenta principal
+ * Así el permiso lo evalúa el mismo enrutador que ejecuta la operación: no importa cómo
+ * esté escrita la dirección (mayúsculas, barra final), porque si Express llega a la
+ * función, antes pasó por su control de permiso.
+ * allow(SELF) marca operaciones que cualquier usuario con sesión puede hacer sobre sí mismo.
+ */
+const SELF = 'self';
+function allow(permission) {
+  if (permission !== SELF && !ROLES.includes(permission)) throw new Error(`Permiso desconocido: ${permission}`);
+  const mw = (req, res, next) => {
+    if (!req.user) return next(new HttpError(401, 'Necesitás iniciar sesión.'));
+    if (permission !== 'owner' || req.user.role === 'owner') return next();
+    return next(new HttpError(403, OWNER_ONLY));
+  };
+  mw.permission = permission;
+  return mw;
 }
 
-const PERMISSION_DENIED = {
-  create: 'Tu usuario no tiene permiso para crear registros.',
-  edit: 'Tu usuario no tiene permiso para modificar datos.',
-  delete: 'Tu usuario no tiene permiso para borrar.',
-  admin: 'Tu usuario no tiene permiso para cambiar la configuración ni los usuarios.',
-};
+/** Para rutas de consulta reservadas al propietario (por ejemplo, la lista de usuarios). */
+const ownerOnly = allow('owner');
 
-/** Middleware: controla el permiso del usuario según la operación. Va después de requireAuth. */
-function requirePermission(req, res, next) {
-  const need = requiredPermission(req.method, req.path);
-  if (need && !req.user.permissions.includes(need)) return next(new HttpError(403, PERMISSION_DENIED[need]));
-  return next();
+/**
+ * Control al arrancar: toda ruta que no sea de consulta (GET/HEAD) tiene que declarar su
+ * permiso con allow(). Si alguien agrega una ruta y se olvida, el servidor no arranca
+ * (falla cerrado, en lugar de quedar abierta sin control).
+ */
+function assertRoutesDeclarePermissions(router, name = 'router') {
+  const missing = [];
+  for (const layer of router.stack) {
+    if (!layer.route) continue;
+    const methods = Object.keys(layer.route.methods).filter((m) => !['get', 'head', '_all'].includes(m));
+    if (layer.route.methods._all) methods.push('all');
+    if (!methods.length) continue;
+    const declared = layer.route.stack.some((l) => l.handle && l.handle.permission);
+    if (!declared) missing.push(`${methods.join(',').toUpperCase()} ${layer.route.path}`);
+  }
+  if (missing.length) throw new Error(`Rutas de ${name} sin permiso declarado: ${missing.join('; ')}`);
 }
 
 /** Middleware CSRF para métodos que modifican datos. */
@@ -165,36 +180,48 @@ function requireSameOriginWrite(req, res, next) {
 /**
  * Limitador de intentos guardado en la base de datos (funciona aunque haya varias
  * instancias del servidor, como en Vercel).
+ *  - Como middleware: cuenta cada pedido y rechaza (429) a partir del número max + 1.
+ *  - Con check() / hit(): permite contar solo algunos pedidos (por ejemplo, solo los fallidos
+ *    o solo los guardados). check() rechaza si ya se llegó al máximo; hit() suma uno.
  */
 function rateLimiter({ windowMs, max, message, name, keyFn = (req) => req.ip }) {
-  const limiter = async (req, res, next) => {
+  const keyOf = (req) => `${name}:${keyFn(req)}`;
+  async function count(key) {
+    const row = await dbm.get().get('SELECT count, reset_at FROM rate_limits WHERE key = ?', key);
+    return row && row.reset_at >= Date.now() ? row : null;
+  }
+  async function hit(req) {
     const db = dbm.get();
-    const key = `${name}:${keyFn(req)}`;
+    const key = keyOf(req);
     const now = Date.now();
-    const row = await db.get('SELECT count, reset_at FROM rate_limits WHERE key = ?', key);
-    let count;
-    let resetAt;
-    if (!row || row.reset_at < now) {
-      count = 1;
-      resetAt = now + windowMs;
-      await db.run('INSERT INTO rate_limits (key, count, reset_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET count = excluded.count, reset_at = excluded.reset_at', key, count, resetAt);
-    } else {
-      count = row.count + 1;
-      resetAt = row.reset_at;
-      await db.run('UPDATE rate_limits SET count = ? WHERE key = ?', count, key);
-    }
-    if (count > max) {
-      res.set('Retry-After', String(Math.ceil((resetAt - now) / 1000)));
-      return next(new HttpError(429, message));
-    }
+    // Una sola sentencia: si la ventana venció, vuelve a empezar en 1
+    await db.run(`INSERT INTO rate_limits (key, count, reset_at) VALUES (?, 1, ?)
+      ON CONFLICT(key) DO UPDATE SET
+        count = CASE WHEN rate_limits.reset_at < ? THEN 1 ELSE rate_limits.count + 1 END,
+        reset_at = CASE WHEN rate_limits.reset_at < ? THEN excluded.reset_at ELSE rate_limits.reset_at END`, key, now + windowMs, now, now);
+    return count(key);
+  }
+  function tooMany(res, row) {
+    if (res) res.set('Retry-After', String(Math.max(1, Math.ceil((row.reset_at - Date.now()) / 1000))));
+    return new HttpError(429, message);
+  }
+  async function check(req, res) {
+    const row = await count(keyOf(req));
+    if (row && row.count >= max) throw tooMany(res, row);
+  }
+  const limiter = async (req, res, next) => {
+    const row = await hit(req);
+    if (row && row.count > max) return next(tooMany(res, row));
     return next();
   };
+  limiter.check = check;
+  limiter.hit = hit;
   limiter.clear = () => dbm.get().run('DELETE FROM rate_limits WHERE key LIKE ?', `${name}:%`);
   return limiter;
 }
 
 module.exports = {
-  PERMISSIONS, ALL_PERMISSIONS, MAX_ACCESS_MINUTES, parsePermissions, isExpired, requiredPermission, requirePermission, checkTemporaryPassword,
+  ROLES, OWNER_ONLY, MAX_ACCESS_MINUTES, isExpired, allow, ownerOnly, SELF, assertRoutesDeclarePermissions,
   COOKIE, hashPassword, checkPasswordStrength, verifyCredentials, createSession, destroySession,
   readCookie, setSessionCookie, clearSessionCookie, requireAuth, requireSameOriginWrite, rateLimiter,
 };

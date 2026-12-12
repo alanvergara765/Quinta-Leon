@@ -68,8 +68,7 @@ export async function render(root) {
       dateChip(e.event_date),
       h('div', { class: 'grow' }, h('a', { href: `#/reservas/${e.id}`, class: 'cell-main', text: `${e.event_type} · ${e.client_name}` }),
         e.balance_cents > 0 ? h('div', { class: 'cell-sub money-due', text: `Saldo pendiente ${money(e.balance_cents)}` }) : h('div', { class: 'cell-sub', text: 'Pagado en su totalidad' })),
-      h('button', { perm: 'edit',
-        class: 'btn btn--sm', text: 'Finalizar',
+      h('button', { class: 'btn btn--sm', text: 'Finalizar',
         onclick: async (ev) => {
           ev.target.disabled = true;
           try {
@@ -84,7 +83,7 @@ export async function render(root) {
     h('div', { class: 'page-head' }, h('div', {}, h('h2', { text: `Hola, este es el resumen de ${monthName(m - 1)} ${y}` })),
       h('div', { class: 'toolbar', style: { margin: 0 } },
         h('a', { class: 'btn', href: '#/calendario', text: 'Ver calendario' }),
-        h('a', { perm: 'create', class: 'btn btn--primary', href: '#/reservas/nueva', text: '+ Nueva reserva' }))),
+        h('a', { class: 'btn btn--primary', href: '#/reservas/nueva', text: '+ Nueva reserva' }))),
     h('div', { class: 'kpis' },
       kpi('Próximos eventos', s.upcoming_events, `${s.in_progress} en trámite`, '#/reservas'),
       kpi('Reservas confirmadas', s.confirmed_upcoming, 'Desde hoy en adelante', '#/reservas?status=confirmada'),
@@ -96,7 +95,7 @@ export async function render(root) {
       h('div', { class: 'card' },
         h('div', { class: 'card__head' }, h('h2', { text: 'Próximos eventos' }), h('a', { href: '#/reservas', class: 'small', text: 'Ver todos' })),
         d.upcoming.length ? h('ul', { class: 'list' }, d.upcoming.map(eventRow))
-          : empty('No hay eventos próximos', 'Cuando cargues o apruebes reservas aparecerán acá.', h('a', { perm: 'create', class: 'btn btn--sm', href: '#/reservas/nueva', text: 'Crear reserva' }))),
+          : empty('No hay eventos próximos', 'Cuando cargues o apruebes reservas aparecerán acá.', h('a', { class: 'btn btn--sm', href: '#/reservas/nueva', text: 'Crear reserva' }))),
       h('div', { class: 'card' },
         h('div', { class: 'card__head' }, h('h2', { text: 'Cobrado por mes' }), h('span', { class: 'muted small', text: 'Últimos 6 meses' })),
         h('div', { class: 'card__body' }, incomeChart(d.monthly),

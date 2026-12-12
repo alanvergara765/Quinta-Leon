@@ -1,4 +1,4 @@
-import { h, api, money, badge, dateShort, dateTime, empty, setTitle, toast, modal, confirmDialog, field, input, clearErrors, showFormError, withBusy, debounce } from '../core.js';
+import { h, api, money, badge, dateShort, dateTime, empty, setTitle, toast, modal, confirmDialog, field, input, clearErrors, showFormError, withBusy, debounce, limitNotice } from '../core.js';
 import { waAnchor } from '../comms.js';
 
 export function clientDialog(client, onSaved) {
@@ -11,6 +11,7 @@ export function clientDialog(client, onSaved) {
     field('Dirección', input('address', { maxlength: 200, value: c.address || '' })),
     field('Notas', h('textarea', { name: 'notes', rows: 3, maxlength: 2000, value: c.notes || '' }), { span: 'span-2' })));
   const btn = h('button', { class: 'btn btn--primary', type: 'submit', form: 'clientForm', text: client ? 'Guardar cambios' : 'Crear cliente' });
+  let allowDuplicate = false;
   const m = modal({ title: client ? 'Editar cliente' : 'Nuevo cliente', body: form, footer: [h('button', { class: 'btn', type: 'button', text: 'Volver', onclick: () => m.close() }), btn] });
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -18,15 +19,30 @@ export function clientDialog(client, onSaved) {
     const data = Object.fromEntries(new FormData(form));
     if (data.full_name.trim().length < 3) return showFormError(form, { message: 'Ingresá el nombre y apellido.', field: 'full_name' });
     if (data.phone.replace(/\D/g, '').length < 6) return showFormError(form, { message: 'Ingresá un teléfono válido.', field: 'phone' });
+    if (!client && allowDuplicate) data.allow_duplicate = true;
     await withBusy(btn, async () => {
       try {
         const r = await api(client ? `/api/admin/clients/${client.id}` : '/api/admin/clients', { method: client ? 'PUT' : 'POST', body: data });
         toast(client ? 'Cliente actualizado.' : 'Cliente creado.');
         m.close();
         onSaved(r.client);
-      } catch (err) { showFormError(form, err); }
+      } catch (err) {
+        if (err.existing_client && !client) {
+          // Mismo teléfono que otro cliente: se ofrece abrir esa ficha o crear igual (si es otra persona)
+          allowDuplicate = true;
+          showFormError(form, { message: `${err.message} Si es la misma persona, abrí su ficha; si es otra, tocá "Crear de todos modos".`, field: 'phone' });
+          form.querySelectorAll('.dup-link').forEach((x) => x.remove());
+          const link = h('a', { class: 'btn btn--sm dup-link', href: `#/clientes/${err.existing_client.id}`, text: `Abrir la ficha de ${err.existing_client.full_name}`, onclick: () => m.close() });
+          form.querySelector('.form-grid').after(link);
+          return;
+        }
+        showFormError(form, err);
+      }
     });
+    // Después de withBusy (que devuelve el texto original al botón)
+    if (!client) btn.textContent = allowDuplicate ? 'Crear de todos modos' : 'Crear cliente';
   });
+  form.elements.phone.addEventListener('input', () => { allowDuplicate = false; btn.textContent = 'Crear cliente'; });
 }
 
 export async function renderList(root, { query }) {
@@ -34,13 +50,14 @@ export async function renderList(root, { query }) {
   let q = query.get('q') || '';
   const box = h('div', { class: 'card' });
   async function load() {
-    const { clients } = await api(`/api/admin/clients?q=${encodeURIComponent(q)}`);
+    const res = await api(`/api/admin/clients?q=${encodeURIComponent(q)}`);
+    const { clients } = res;
     if (!clients.length) {
       box.replaceChildren(q ? empty('Sin resultados', `No se encontraron clientes para "${q}".`)
-        : empty('Todavía no hay clientes', 'Se crean al aprobar solicitudes o podés cargarlos a mano.', h('button', { perm: 'create', class: 'btn btn--sm', text: 'Nuevo cliente', onclick: add })));
+        : empty('Todavía no hay clientes', 'Se crean al aprobar solicitudes o podés cargarlos a mano.', h('button', { class: 'btn btn--sm', text: 'Nuevo cliente', onclick: add })));
       return;
     }
-    box.replaceChildren(h('div', { class: 'table-wrap' }, h('table', { class: 'table table--cards' },
+    box.replaceChildren(...[limitNotice(res)].filter(Boolean), h('div', { class: 'table-wrap' }, h('table', { class: 'table table--cards' },
       h('thead', {}, h('tr', {}, ['Cliente', 'Contacto', 'Eventos', 'Último evento', 'Saldo'].map((t, i) => h('th', { class: i === 4 ? 'right' : '', text: t })))),
       h('tbody', {}, clients.map((c) => h('tr', { class: 'is-link', tabindex: '0', onclick: () => { location.hash = `#/clientes/${c.id}`; }, onkeydown: (k) => { if (k.key === 'Enter') location.hash = `#/clientes/${c.id}`; } },
         h('td', {}, h('div', { class: 'cell-main', text: c.full_name })),
@@ -55,7 +72,7 @@ export async function renderList(root, { query }) {
       h('div', { class: 'search' }, h('input', { class: 'input', type: 'search', placeholder: 'Buscar por nombre o teléfono…', value: q, 'aria-label': 'Buscar clientes',
         oninput: debounce((e) => { q = e.target.value.trim(); load(); }) })),
       h('span', { class: 'spacer' }),
-      h('button', { perm: 'create', class: 'btn btn--primary', text: '+ Nuevo cliente', onclick: add })),
+      h('button', { class: 'btn btn--primary', text: '+ Nuevo cliente', onclick: add })),
     box);
   await load();
 }
@@ -72,9 +89,9 @@ export async function renderDetail(root, { id }) {
       h('div', {}, h('a', { href: '#/clientes', class: 'small', text: '← Clientes' }), h('h2', { style: { fontSize: '1.4rem', margin: '.2rem 0' }, text: c.full_name }),
         h('p', { text: `Cliente desde ${dateTime(c.created_at).slice(0, 10)}` })),
       h('div', { class: 'toolbar', style: { margin: 0 } },
-        h('a', { perm: 'create', class: 'btn btn--primary', href: `#/reservas/nueva?client=${c.id}`, text: '+ Nueva reserva' }),
-        h('button', { perm: 'edit', class: 'btn', text: 'Editar', onclick: () => clientDialog(c, reload) }),
-        !c.events.length ? h('button', { perm: 'delete', class: 'btn btn--ghost', text: 'Eliminar', onclick: async () => {
+        h('a', { class: 'btn btn--primary', href: `#/reservas/nueva?client=${c.id}`, text: '+ Nueva reserva' }),
+        h('button', { class: 'btn', text: 'Editar', onclick: () => clientDialog(c, reload) }),
+        !c.events.length ? h('button', { perm: 'owner', class: 'btn btn--ghost', text: 'Eliminar', onclick: async () => {
           if (!await confirmDialog({ title: 'Eliminar cliente', message: `¿Eliminar a ${c.full_name}? Esta acción no se puede deshacer.`, confirmText: 'Eliminar', danger: true })) return;
           try { await api(`/api/admin/clients/${c.id}`, { method: 'DELETE' }); toast('Cliente eliminado.'); location.hash = '#/clientes'; } catch (err) { toast(err.message, 'error'); }
         } }) : null)),

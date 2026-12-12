@@ -1,4 +1,4 @@
-import { h, api, money, dateShort, empty, setTitle, METHODS, KINDS, monthName, todayLocal } from '../core.js';
+import { h, api, money, dateShort, empty, setTitle, METHODS, KINDS, monthName, todayLocal, limitNotice } from '../core.js';
 
 const state = { from: null, to: null, method: '' };
 
@@ -21,7 +21,8 @@ export async function render(root) {
   const presets = [
     ['Este mes', () => [`${t.slice(0, 7)}-01`, t]],
     ['Este año', () => [`${t.slice(0, 4)}-01-01`, t]],
-    ['Últimos 12 meses', () => { const d = new Date(); d.setFullYear(d.getFullYear() - 1); return [d.toISOString().slice(0, 10), t]; }],
+    // A partir de "hoy" del salón (no de la fecha del dispositivo); el 29/02 pasa a 28/02
+    ['Últimos 12 meses', () => [`${Number(t.slice(0, 4)) - 1}${t.slice(4).replace('-02-29', '-02-28')}`, t]],
   ];
 
   async function load() {
@@ -32,10 +33,11 @@ export async function render(root) {
     }
     content.style.opacity = '.5';
     const p = `from=${state.from}&to=${state.to}`;
-    const [s, { payments }] = await Promise.all([
+    const [s, payRes] = await Promise.all([
       api(`/api/admin/finance/summary?${p}`),
       api(`/api/admin/payments?${p}${state.method ? `&method=${state.method}` : ''}`),
     ]);
+    const { payments } = payRes;
     content.style.opacity = '';
     const sumShown = payments.reduce((a, x) => a + x.amount_cents, 0);
     const exportBtn = h('button', { class: 'btn btn--sm', text: 'Exportar CSV', disabled: !payments.length, onclick: () => {
@@ -75,6 +77,7 @@ export async function render(root) {
             h('td', { 'data-label': 'Saldo', class: 'num right money-due', text: money(d.balance_cents) }))))))
           : empty('No hay saldos pendientes', 'Todas las reservas activas están pagas.')),
       h('div', { class: 'card' }, h('div', { class: 'card__head' }, h('h2', { text: 'Historial de movimientos' }), exportBtn),
+        limitNotice(payRes),
         payments.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'table table--cards' },
           h('thead', {}, h('tr', {}, ['Fecha', 'Cliente / Evento', 'Tipo', 'Método', 'Importe'].map((x, i) => h('th', { class: i === 4 ? 'right' : '', text: x })))),
           h('tbody', {}, payments.map((p) => h('tr', { class: 'is-link', onclick: () => { location.hash = `#/reservas/${p.event_id}`; } },

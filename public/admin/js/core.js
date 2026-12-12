@@ -16,12 +16,14 @@ const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 
 const DOW = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 
 /* ---------------- DOM ---------------- */
-/* ---------------- Permisos del usuario ----------------
- * El servidor es quien controla de verdad; acá solo se ocultan los botones que el usuario no puede usar.
+/* ---------------- Perfil del usuario ----------------
+ * 'owner' (cuenta principal) o 'staff' (usuario adicional). El servidor es quien controla de verdad;
+ * acá solo se ocultan los botones reservados al propietario: h('button', { perm: 'owner', … }).
  */
-let permissions = new Set();
-export const setPermissions = (list) => { permissions = new Set(list || []); };
-export const can = (p) => permissions.has(p);
+let role = null;
+export const setRole = (r) => { role = r || null; };
+export const can = (p) => p === 'owner' && role === 'owner';
+export const isOwner = () => role === 'owner';
 
 export function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
@@ -76,6 +78,13 @@ export async function api(url, { method = 'GET', body, form } = {}) {
   return data;
 }
 
+/** Aviso cuando una lista llegó al máximo de filas que devuelve el servidor. */
+export function limitNotice(res) {
+  if (!res || !res.limit_reached) return null;
+  return h('div', { class: 'alert alert--warn', role: 'status' },
+    `Se muestran los primeros ${res.limit} resultados. Usá la búsqueda, los filtros o un período más corto para ver el resto.`);
+}
+
 /* ---------------- Formato ---------------- */
 const moneyFmt = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 0, maximumFractionDigits: 2 });
 export const money = (cents) => moneyFmt.format((cents || 0) / 100);
@@ -101,7 +110,11 @@ export function dateTime(stamp) {
   if (!stamp) return '—';
   // Las marcas "created_at" se guardan en UTC
   const d = new Date(`${stamp.replace(' ', 'T')}Z`);
-  return d.toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: businessTimeZone });
+}
+/** Hora (HH:MM) de un instante en milisegundos, en la zona horaria del salón. */
+export function timeOfDay(ms) {
+  return new Date(ms).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', timeZone: businessTimeZone });
 }
 export const monthName = (i) => MONTHS[i];
 export function dateChip(iso) {

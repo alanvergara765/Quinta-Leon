@@ -30,7 +30,7 @@ Reemplaza los cuadernos, las agendas y los mensajes sueltos por una única plata
 - Secciones **Inicio, Nosotros, Galería, Servicios, Disponibilidad, Solicitar evento y Contacto**.
 - **Calendario de disponibilidad**: muestra solo si una fecha está libre, ocupada o parcialmente ocupada. **Nunca** muestra nombres, teléfonos, tipos de evento ni importes.
 - **Formulario de solicitud** con validación en el navegador y en el servidor, confirmación visual con número de solicitud y manejo de errores (fecha ocupada, datos inválidos, sin conexión).
-- Protección antispam: campo trampa para bots y límite de 5 solicitudes cada 15 minutos por conexión.
+- Protección antispam: campo trampa para bots y límite de 5 solicitudes **guardadas** cada 15 minutos por conexión (los intentos con errores no cuentan, así un cliente que se equivoca no queda bloqueado). Si se envía dos veces la misma solicitud (mismo teléfono, fecha y hora), no se duplica: se responde con el número de la que ya estaba.
 - Toda la información del negocio (teléfono, dirección, redes, textos, fotos) se carga desde el panel.
 
 ### Panel administrativo
@@ -111,7 +111,8 @@ quinta-leon/
 ├── api/index.js             Punto de entrada para Vercel
 ├── vercel.json              Configuración de Vercel
 ├── scripts/
-│   ├── create-admin.js      Crear administrador o cambiar contraseña
+│   ├── create-admin.js      Crear usuario (el primero es la cuenta principal) o cambiar contraseña
+│   ├── owner.js             Ver usuarios y asignar la cuenta principal por ID
 │   └── seed-demo.js         Cargar datos de demostración
 ├── tests/                   Pruebas automatizadas
 ├── data/                    Base de datos (se crea sola, no se sube al repositorio)
@@ -212,7 +213,8 @@ Para desarrollo, `npm run dev` reinicia el servidor automáticamente cuando se m
 | `APP_TIMEZONE` | `America/Argentina/Tucuman` | Zona horaria para calcular «hoy» y los próximos eventos. |
 | `SESSION_HOURS` | `12` | Duración de la sesión del panel. |
 | `TRUST_PROXY` | `0` | Poner `1` si el sitio está detrás de un proxy (Railway, Render, Nginx). En Vercel se activa solo. |
-| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | vacío | Opcional: crea el primer administrador al iniciar si no existe ninguno. |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | vacío | Opcional: crea el primer usuario al iniciar si la base no tiene ninguno; ese usuario queda como cuenta principal. |
+| `OWNER_USER_ID` | vacío | ID interno de la cuenta principal, para instalaciones que ya tenían usuarios antes de este modelo. Solo se aplica si todavía no hay cuenta principal; no sirve para cambiarla. |
 
 > El archivo `.env` contiene configuración privada: **no debe subirse al repositorio** (ya está en `.gitignore`). El frontend no contiene credenciales ni claves.
 
@@ -230,7 +232,16 @@ npm run create-admin -- --user propietario --name "Nombre Apellido" --password "
 
 **Opción C**: completar `ADMIN_USERNAME` y `ADMIN_PASSWORD` en el `.env` antes del primer inicio. Después, borrar `ADMIN_PASSWORD` del archivo.
 
-La contraseña debe tener al menos 10 caracteres y combinar letras y números. Para **cambiar una contraseña olvidada**, ejecutar de nuevo `npm run create-admin` con el mismo usuario. Desde el panel también se pueden crear más usuarios y cambiar la contraseña propia.
+La contraseña debe tener al menos 10 caracteres y combinar letras y números. Para **cambiar una contraseña olvidada**, ejecutar de nuevo `npm run create-admin` con el mismo usuario. Desde el panel, la cuenta principal crea los usuarios adicionales.
+
+### Cuenta principal (propietario)
+El primer usuario de una instalación nueva queda registrado como **cuenta principal**, por su ID interno (tabla `system_owner`), nunca por su nombre. En una base que ya tenía usuarios, el sistema **no elige a ninguno**: hasta que se asigne, nadie puede administrar usuarios, cambiar la configuración ni eliminar registros, y el panel muestra la lista de cuentas con su ID para identificarla.
+
+```bash
+npm run owner -- --list      # muestra ID, nombre exacto (entre comillas) y estado de cada usuario; no cambia nada
+npm run owner -- --set 2     # asigna la cuenta principal al usuario con ID 2 (activo y sin vencimiento)
+```
+En Vercel, en lugar del comando: agregar la variable `OWNER_USER_ID` con ese ID y volver a desplegar. La asignación se hace una sola vez; la base impide después desactivar, poner vencimiento o borrar esa cuenta.
 
 ### Datos de demostración
 `npm run seed:demo` carga 4 clientes ficticios, 5 reservas con pagos y 1 solicitud, todos con la marca **«(DEMO)»**. Solo funciona si la base no tiene reservas. Para empezar de cero, detener el sistema y borrar el archivo `data/quinta-leon.db`.
@@ -242,14 +253,18 @@ Los **servicios** que aparecen al instalar («Alquiler del salón», «Catering�
 ## 6. Pruebas
 
 ```bash
-npm test
+npm test          # suite de regresión (tests/)
+npm run test:qa   # pruebas de la auditoría QA (qa/)
 ```
 
-Ejecuta 29 pruebas automatizadas:
+**`npm test`** ejecuta, entre otras:
 - **`tests/api.test.js`**: solicitudes públicas, aprobación y rechazo, superposiciones (también con eventos que cruzan la medianoche y la defensa en la base de datos), calendario, privacidad de la disponibilidad pública, pagos parciales, cálculo de saldos, validaciones, edición y cancelación, clientes, servicios, galería, autenticación, CSRF, límite de intentos, cabeceras de seguridad y persistencia.
-- **`tests/e2e-mobile.test.js`**: recorre el flujo completo en un **iPhone emulado** con el navegador real (enviar solicitud → aprobar y confirmar → registrar pago → verificar el saldo → verificar el calendario) y comprueba que ninguna pantalla se desborde. Requiere Playwright; si no está instalado, esa prueba se omite.
+- **`tests/permissions.test.js`**, **`tests/permissions-routing.test.js`** y **`tests/owner-identification.test.js`**: cuenta principal y usuarios adicionales, todas las rutas de escritura (también con mayúsculas o barra final en la dirección), vencimiento y revocación, identificación de la cuenta principal por ID y migración.
+- **`tests/e2e-mobile.test.js`**: recorre el flujo completo en un **iPhone emulado** con el navegador real (enviar solicitud → aprobar y confirmar → registrar pago → verificar el saldo → verificar el calendario), crea un usuario adicional desde el celular y comprueba que ninguna pantalla se desborde. Requiere Playwright; si no está instalado, esa prueba se omite.
+- **`tests/bootstrap.test.js`**: simula el arranque en Vercel (la función `api/index.js`), la creación del primer usuario desde variables de entorno y que los servicios de ejemplo no reaparezcan.
+- **`tests/vercel-headers.test.js`**: que `vercel.json` declare las mismas cabeceras de seguridad que el servidor.
 
-- **`tests/bootstrap.test.js`**: simula el arranque en Vercel (la función `api/index.js`), la creación del primer administrador desde variables de entorno y que los servicios de ejemplo no reaparezcan.
+**`npm run test:qa`** repite la auditoría: comportamiento como cliente exigente, lógica de reservas y pagos, seguridad, pruebas en el navegador (celular y pantalla de 320 px, sin conexión, doble clic, sesión vencida) y arranque de varias instancias a la vez sobre la misma base.
 
 Cada ejecución usa una base de datos temporal: no toca los datos reales.
 
@@ -260,14 +275,15 @@ Cada ejecución usa una base de datos temporal: no toca los datos reales.
 - Contraseñas con **bcrypt** (costo 12) y comparación en tiempo constante, que no revela si el usuario existe.
 - Sesión con un token aleatorio de 256 bits en una cookie `HttpOnly`, `SameSite=Strict` y `Secure` en producción. En la base solo se guarda el hash del token. Cerrar sesión o cambiar la contraseña invalida las sesiones.
 - **Todas** las rutas `/api/admin/*` exigen sesión, y el panel no muestra datos sin autenticarse.
-- **Permisos por usuario**: ver es siempre posible; crear, modificar, borrar y configuración (sitio, fotos y usuarios) se otorgan por separado. El servidor controla cada operación (responde 403 si falta el permiso) y el panel oculta los botones que no se pueden usar.
-- **Acceso temporal**: un usuario puede tener acceso de 1 minuto a 24 horas. Al vencer, se cierra su sesión y no puede volver a entrar hasta que un administrador lo renueve. Siempre queda al menos un usuario permanente con permiso de configuración.
+- **Dos perfiles, sin permisos sueltos**: la **cuenta principal** tiene control total; los **usuarios adicionales** atienden solicitudes, cargan, modifican y cancelan reservas, registran y corrigen pagos y manejan clientes y servicios, pero no eliminan registros, no cambian la configuración ni la galería y no administran usuarios. Cada ruta del servidor declara el perfil que exige (si falta la declaración, el servidor no arranca) y el panel oculta los botones reservados.
+- **Acceso temporal**: un usuario adicional puede tener acceso de 1 minuto a 24 horas. Al vencer, se cierra su sesión y no puede volver a entrar hasta que la cuenta principal lo renueve. Desactivarlo o borrarlo cierra sus sesiones al instante. La cuenta principal nunca vence.
 - Protección **CSRF**: toda operación que modifica datos exige el encabezado `X-Requested-With` y se verifica el origen.
-- Límite de intentos de login (10 cada 15 minutos) y de solicitudes públicas (5 cada 15 minutos), guardado en la base de datos para que valga aunque haya varias instancias del servidor.
+- Límite de intentos de login (cuentan solo los **fallidos**: 10 por conexión y 20 por usuario cada 15 minutos) y de solicitudes públicas (5 guardadas cada 15 minutos por conexión), guardado en la base de datos para que valga aunque haya varias instancias del servidor.
 - Validación de todos los datos en el servidor (además de la validación del navegador).
 - Consultas SQL parametrizadas (sin concatenar datos del usuario), lo que evita inyecciones SQL.
 - La interfaz inserta el texto con `textContent`, nunca como HTML, lo que evita XSS.
-- **Content-Security-Policy** estricta y demás cabeceras de seguridad con `helmet`.
+- **Content-Security-Policy** estricta y demás cabeceras de seguridad con `helmet`. En Vercel las páginas no pasan por el servidor, por eso las mismas cabeceras se declaran en `vercel.json` (una prueba verifica que coincidan).
+- Arranque seguro con varias instancias a la vez (Vercel): la creación del esquema, las migraciones y los servicios de ejemplo son idempotentes y se reintentan si la base está ocupada.
 - Subida de fotos limitada a JPG, PNG y WEBP de hasta 4 MB, con verificación de la firma real del archivo y nombre aleatorio.
 - La API pública nunca devuelve datos de clientes, pagos ni importes.
 

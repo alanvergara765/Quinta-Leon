@@ -258,12 +258,15 @@ test('hoja para proveedores sin importes y ayuda del panel', { skip: !playwright
   await context.close();
 });
 
-test('usuario temporal de solo lectura: se crea desde el panel y entra sin poder cambiar nada', { skip: !playwright && 'Playwright no está instalado' }, async () => {
+test('usuario adicional temporal: el propietario lo crea desde el celular y entra sin controles reservados', { skip: !playwright && 'Playwright no está instalado' }, async () => {
   const api = client(ctx.base);
   await api.login(ADMIN);
   const c = (await api.post('/api/admin/clients', { full_name: 'Cliente Visible', phone: '381 555-7070' })).data.client;
   const ev = (await api.post('/api/admin/events', { client_id: c.id, event_type: 'Cumpleaños', event_date: addDays(today(), 50),
     start_time: '13:00', end_time: '17:00', guests: 40, total_price: '200000', status: 'confirmada' })).data.event;
+  const ev2 = (await api.post('/api/admin/events', { client_id: c.id, event_type: 'Aniversario', event_date: addDays(today(), 52),
+    start_time: '13:00', end_time: '17:00', guests: 40, total_price: '200000', status: 'confirmada' })).data.event;
+  await api.post(`/api/admin/events/${ev2.id}/payments`, { payment_date: today(), method: 'efectivo', kind: 'sena', amount: '1000' });
 
   const context = await browser.newContext({ ...playwright.devices['iPhone 13'] });
   const page = await context.newPage();
@@ -278,12 +281,15 @@ test('usuario temporal de solo lectura: se crea desde el panel y entra sin poder
   };
   await login(ADMIN.username, ADMIN.password);
   await page.goto(`${ctx.base}/admin#/configuracion`);
+  await page.waitForSelector('.user-row:has-text("Cuenta principal")');
   await page.click('button:has-text("+ Nuevo usuario")');
+  // Sin casillas ni menús de permisos
+  assert.equal(await page.$$eval('#userForm input[type=checkbox]', (l) => l.length), 0);
+  assert.match(await page.textContent('#userForm'), /No puede eliminar registros/);
   await page.fill('#userForm input[name=full_name]', 'Pepito');
   await page.fill('#userForm input[name=username]', 'pepito');
-  await page.click('#userForm .chip:has-text("Solo ver")');
   await page.click('#userForm .chip:has-text("2 h")');
-  await page.fill('#userForm input[name=password]', '12345');
+  await page.fill('#userForm input[name=password]', 'ClavePepito2026');
   await noHorizontalOverflow(page, 'diálogo de usuario');
   // El botón de guardar tiene que quedar dentro de la pantalla visible (no tapado por las barras del navegador)
   const foot = await page.$eval('.modal__foot', (el) => ({ bottom: el.getBoundingClientRect().bottom, vh: window.innerHeight }));
@@ -292,29 +298,66 @@ test('usuario temporal de solo lectura: se crea desde el panel y entra sin poder
   await page.click('.modal button:has-text("Crear usuario")');
   await page.waitForSelector('.user-row:has-text("pepito")');
   const rowText = await page.textContent('.user-row:has-text("pepito")');
-  assert.match(rowText, /Solo ver/);
+  assert.match(rowText, /Usuario adicional/);
   assert.match(rowText, /Temporal · (1 h 59 min|2 h)/);
+  await noHorizontalOverflow(page, 'usuarios');
   await page.click('#menuBtn');
   await page.click('#logoutBtn');
 
   // Entra Pepito
-  await login('pepito', '12345');
+  await login('pepito', 'ClavePepito2026');
   const bar = await page.textContent('#accessBar');
-  assert.match(bar, /Modo solo lectura/);
+  assert.match(bar, /Usuario adicional/);
   assert.match(bar, /Acceso temporal: termina en (1 h 59 min|2 h)/);
   await page.goto(`${ctx.base}/admin#/reservas/${ev.id}`);
   await page.waitForSelector('text=Cliente Visible');
   for (const label of ['Editar', 'Cambiar estado', 'Cancelar reserva', '+ Registrar pago']) {
-    assert.equal(await page.isVisible(`.view button:text-is("${label}"), .view a:text-is("${label}")`), false, label);
+    assert.equal(await page.isVisible(`.view button:text-is("${label}"), .view a:text-is("${label}")`), true, label);
   }
-  assert.equal(await page.isVisible('.view a:has-text("Presupuesto")'), true);
+  assert.equal(await page.isVisible('.view button:text-is("Eliminar")'), false, 'Eliminar reserva');
+  await page.goto(`${ctx.base}/admin#/reservas/${ev2.id}`);
+  await page.waitForSelector('text=Aniversario');
+  assert.equal(await page.isVisible('.view button:text-is("Borrar")'), false, 'Borrar pago');
+  assert.equal(await page.isVisible('.view button:text-is("Editar")'), true);
   await page.goto(`${ctx.base}/admin#/reservas/nueva`);
-  await page.waitForSelector('text=no tiene permiso');
+  await page.waitForSelector('#app form');
   await page.goto(`${ctx.base}/admin#/configuracion`);
-  await page.waitForSelector('.user-row');
+  await page.waitForSelector('text=Mi contraseña');
+  assert.equal(await page.isVisible('text=Usuarios del panel'), false);
   assert.equal(await page.isVisible('button:has-text("+ Nuevo usuario")'), false);
   assert.equal(await page.isVisible('button:has-text("Guardar datos del negocio")'), false);
   assert.equal(await page.isDisabled('input[name=business_name]'), true);
+  await noHorizontalOverflow(page, 'configuración (adicional)');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('cliente con un teléfono ya cargado: avisa, ofrece abrir la ficha y permite crear igual', { skip: !playwright && 'Playwright no está instalado' }, async () => {
+  const api = client(ctx.base);
+  await api.login(ADMIN);
+  const existing = (await api.post('/api/admin/clients', { full_name: 'Ana Existente', phone: '381 409-8877' })).data.client;
+  const context = await browser.newContext({ ...playwright.devices['iPhone 13'] });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(`${ctx.base}/admin`);
+  await page.fill('input[name=username]', ADMIN.username);
+  await page.fill('input[name=password]', ADMIN.password);
+  await page.click('button[type=submit]');
+  await page.waitForSelector('#app:not([hidden])');
+  await page.goto(`${ctx.base}/admin#/clientes`);
+  await page.click('button:has-text("+ Nuevo cliente")');
+  await page.fill('#clientForm input[name=full_name]', 'Ana Repetida');
+  await page.fill('#clientForm input[name=phone]', '(381) 409-8877');
+  await page.click('.modal button:has-text("Crear cliente")');
+  await page.waitForSelector('.modal .dup-link');
+  assert.match(await page.textContent('#clientForm .form-alert'), /Ya existe un cliente con ese teléfono: Ana Existente/);
+  assert.equal(await page.getAttribute('.modal .dup-link', 'href'), `#/clientes/${existing.id}`);
+  await noHorizontalOverflow(page, 'aviso de cliente repetido');
+  await page.click('.modal button:has-text("Crear de todos modos")');
+  await page.waitForSelector('.modal', { state: 'detached' });
+  const n = (await api.get('/api/admin/clients?q=3814098877')).data.clients.length;
+  assert.equal(n, 2, 'con la confirmación se crea la segunda ficha');
   assert.deepEqual(errors, []);
   await context.close();
 });

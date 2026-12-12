@@ -271,56 +271,62 @@ test('SEC-08 sesión vencida → 401 y se borra', async () => {
   assert.equal((await admin.login()).status, 200);
 });
 
-async function limitedUser(username, permissions) {
-  const r = await admin.post('/api/admin/users', { username, full_name: username, password: '12345', permissions, temporary: true, access_minutes: 60 });
+// Modelo actual: no hay usuarios "solo lectura" ni permisos sueltos; un usuario adicional opera
+// el negocio pero no elimina, no configura y no administra usuarios (solo la cuenta principal).
+async function limitedUser(username) {
+  const r = await admin.post('/api/admin/users', { username, full_name: username, password: 'ClaveQaStaff2026', temporary: true, access_minutes: 60 });
   assert.equal(r.status, 201, JSON.stringify(r.data));
   await clearLimits();
   const c = anon();
-  assert.equal((await c.login({ username, password: '12345' })).status, 200);
+  assert.equal((await c.login({ username, password: 'ClaveQaStaff2026' })).status, 200);
   return c;
 }
 
-test('SEC-09 solo lectura: no puede escribir por ninguna ruta del backend', async () => {
-  const ro = await limitedUser('qa_lectura', []);
+test('SEC-09 usuario adicional: no elimina ni administra por ninguna ruta del backend', async () => {
+  const ro = await limitedUser('qa_adicional');
   const ev = (await newEvent({ event_date: D(160) })).data.event;
+  const pay = (await admin.post(`/api/admin/events/${ev.id}/payments`, { payment_date: today(), method: 'efectivo', kind: 'sena', amount: '10' })).data.event.payments[0];
+  const svc = (await admin.post('/api/admin/services', { name: 'QA Servicio Protegido', price_unit: 'evento' })).data.service;
   const attempts = [
-    ['post', '/api/admin/clients', { full_name: 'No Debe', phone: '381 555-1212' }],
-    ['post', '/api/admin/events', { client_id: ev.client_id, event_type: 'Cumpleaños', event_date: D(161), start_time: '10:00', end_time: '12:00', guests: 5, total_price: '1', status: 'confirmada' }],
-    ['put', `/api/admin/events/${ev.id}`, { ...ev, total_price: '1', event_type: 'X' }],
-    ['post', `/api/admin/events/${ev.id}/status`, { status: 'cancelada' }],
-    ['post', `/api/admin/events/${ev.id}/payments`, { payment_date: today(), method: 'efectivo', kind: 'sena', amount: '10' }],
     ['del', `/api/admin/events/${ev.id}`],
+    ['del', `/api/admin/payments/${pay.id}`],
+    ['del', `/api/admin/clients/${ev.client_id}`],
+    ['del', `/api/admin/services/${svc.id}`],
     ['put', '/api/admin/settings', { business_name: 'Hackeado' }],
-    ['post', '/api/admin/services', { name: 'X', price_unit: 'evento' }],
     ['post', '/api/admin/users', { username: 'intruso', full_name: 'Intruso', password: 'ClaveSegura2026' }],
+    ['del', '/api/admin/gallery/1'],
   ];
   for (const [m, u, b] of attempts) {
     const r = m === 'del' ? await ro.del(u) : await ro[m](u, b);
     assert.equal(r.status, 403, `${m} ${u} → ${r.status}`);
   }
-  assert.equal((await admin.get(`/api/admin/events/${ev.id}`)).data.event.status, 'presupuesto_enviado');
+  const after = (await admin.get(`/api/admin/events/${ev.id}`)).data.event;
+  assert.equal(after.payments.length, 1);
+  assert.ok(await ctx.db.get('SELECT id FROM services WHERE id = ?', svc.id));
+  assert.equal(await ctx.db.get("SELECT id FROM users WHERE username = 'intruso'"), undefined);
 });
 
 test('SEC-10 [ESCALADA] mayúsculas en la ruta no saltean el permiso de configuración/usuarios', async () => {
-  const ro = await limitedUser('qa_editor', ['edit']); // puede modificar, pero NO configurar ni crear usuarios
+  const ro = await limitedUser('qa_editor'); // opera, pero NO configura ni crea usuarios
   const results = {};
-  results.users = (await ro.post('/api/admin/Users', { username: 'creadoporeditor', full_name: 'Escalada', password: 'ClaveSegura2026', permissions: ['create', 'edit', 'delete', 'admin'] })).status;
+  results.users = (await ro.post('/api/admin/Users', { username: 'creadoporeditor', full_name: 'Escalada', password: 'ClaveSegura2026', role: 'owner' })).status;
   results.settings = (await ro.put('/api/admin/SETTINGS', { business_name: 'Modificado por editor' })).status;
-  const created = await ctx.db.get("SELECT id, permissions FROM users WHERE username = 'creadoporeditor'");
+  const created = await ctx.db.get("SELECT id FROM users WHERE username = 'creadoporeditor'");
   const name = (await ctx.db.get("SELECT value FROM settings WHERE key = 'business_name'")).value;
-  assert.equal(created, undefined, `un usuario sin permiso de configuración creó un administrador completo (${JSON.stringify(results)})`);
+  assert.equal(created, undefined, `un usuario adicional creó un usuario (${JSON.stringify(results)})`);
   assert.notEqual(name, 'Modificado por editor', `cambió la configuración del sitio (${JSON.stringify(results)})`);
 });
 
-test('SEC-11 [ESCALADA] barra final en la ruta no saltea el permiso de crear/borrar', async () => {
-  const ed = await limitedUser('qa_soloeditar', ['edit']); // no puede crear
-  const r = await ed.post('/api/admin/clients/', { full_name: 'Creado Sin Permiso', phone: '381 555-3434' });
-  const row = await ctx.db.get("SELECT id FROM clients WHERE full_name = 'Creado Sin Permiso'");
-  assert.equal(row, undefined, `con barra final creó un cliente (HTTP ${r.status})`);
+test('SEC-11 [ESCALADA] barra final en la ruta no saltea el permiso de borrar', async () => {
+  const ed = await limitedUser('qa_soloeditar'); // no puede eliminar
+  const cl = (await admin.post('/api/admin/clients', { full_name: 'Protegido Barra Final', phone: '381 555-3434' })).data.client;
+  const r = await ed.del(`/api/admin/clients/${cl.id}/`);
+  const row = await ctx.db.get('SELECT id FROM clients WHERE id = ?', cl.id);
+  assert.ok(row, `con barra final borró un cliente (HTTP ${r.status})`);
 });
 
 test('SEC-12 usuario desactivado o vencido pierde la sesión abierta al instante', async () => {
-  const c = await limitedUser('qa_desactivar', []);
+  const c = await limitedUser('qa_desactivar');
   const u = (await admin.get('/api/admin/users')).data.users.find((x) => x.username === 'qa_desactivar');
   assert.equal((await admin.put(`/api/admin/users/${u.id}/active`, { active: false })).status, 200);
   assert.equal((await c.get('/api/admin/me')).status, 401);

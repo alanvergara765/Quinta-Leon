@@ -38,3 +38,20 @@ test('ARR-02 una migración (versión vieja del esquema) con dos instancias a la
   results.filter((r) => r.status === 'fulfilled').forEach((r) => r.value.close());
   assert.deepEqual(errors, [], 'ninguna instancia debe fallar al migrar');
 });
+
+test('ARR-03 dos instancias con ADMIN_USERNAME sobre una base vacía: arrancan las dos y hay un solo propietario', async () => {
+  const config = require('../server/config');
+  const url = `file:${path.join(dir, 'primer-usuario.db')}`;
+  Object.assign(config, { adminUsername: 'dueno', adminPassword: 'ClaveInicial2026' });
+  try {
+    const conns = await Promise.all([dbm.open(url), dbm.open(url)]);
+    const results = await Promise.allSettled(conns.map((c) => dbm.bootstrapAdmin(c)));
+    assert.deepEqual(results.filter((r) => r.status === 'rejected').map((r) => r.reason.message), []);
+    const users = await conns[0].all('SELECT id, username FROM users');
+    assert.equal(users.length, 1);
+    assert.equal(await dbm.getOwnerId(conns[0]), users[0].id);
+    conns.forEach((c) => c.close());
+  } finally {
+    Object.assign(config, { adminUsername: '', adminPassword: '' });
+  }
+});

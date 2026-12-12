@@ -126,7 +126,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .main { min-width: 0; display: flex; flex-direction: column; }
 .topbar { position: sticky; top: 0; z-index: 20; background: var(--topbar); backdrop-filter: blur(6px); display: flex; align-items: center; gap: .8rem;
   padding: .9rem 1.6rem; border-bottom: 1px solid var(--line); }
-.topbar__title { font-size: 1.25rem; font-weight: 600; }
+.topbar__title { font-size: 1.25rem; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .topbar__end { margin-left: auto; display: flex; align-items: center; gap: .7rem; }
 .topbar__user { font-size: .88rem; color: var(--muted); }
 .menu-btn { display: none; }
@@ -500,16 +500,14 @@ table.table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .chips { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
 .chip { font: inherit; font-size: .82rem; padding: .3rem .7rem; border-radius: 999px; border: 1px solid var(--line-2); background: var(--surface); color: var(--text); cursor: pointer; min-height: 32px; }
 .chip:hover { border-color: var(--accent); }
-.perm-set { border: 1px solid var(--line); border-radius: 10px; padding: .7rem .9rem .5rem; margin: 0; display: grid; gap: .35rem; min-width: 0; }
-.perm-set legend { font-weight: 600; padding: 0 .3rem; }
-.perm-set .chips { margin-bottom: .3rem; }
-.perm-check { display: flex; gap: .6rem; align-items: flex-start; padding: .4rem 0; cursor: pointer; }
-.perm-check input { width: 18px; height: 18px; margin-top: .15rem; accent-color: var(--accent); flex: none; }
-.perm-check span { display: grid; gap: .05rem; min-width: 0; }
-.perm-check small { color: var(--muted); line-height: 1.35; }
-.perm-check.is-fixed { opacity: .75; cursor: default; }
 .temp-box { display: grid; gap: .6rem; padding: .7rem .9rem; border-radius: 10px; background: var(--soft); }
 .stack-xs { display: grid; gap: .3rem; }
 .user-row { flex-wrap: wrap; }
 .user-row .grow { flex: 1 1 220px; min-width: 0; }
 .user-row__actions { display: flex; gap: .3rem; flex-wrap: wrap; }
+
+/* Nombres o textos muy largos sin espacios (por ejemplo, un nombre de 110 letras) pasan de línea
+   en lugar de ensanchar la pantalla. */
+.page-head h1, .page-head h2, .page-head p, .card__head h2, .cell-main, .cell-sub, .modal__title,
+.user-row .grow, .list li, td, .alert { overflow-wrap: anywhere; }
+.page-head > *, .card__head > * { min-width: 0; }

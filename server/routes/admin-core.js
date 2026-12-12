@@ -7,37 +7,54 @@ const multer = require('multer');
 const dbm = require('../db');
 const v = require('../lib/validate');
 const auth = require('../auth');
+const { allow, ownerOnly, SELF } = auth;
 const storage = require('../lib/storage');
 const { parseClientInput } = require('../lib/events');
+const phoneLib = require('../lib/phone');
 
 const db = () => dbm.get();
 
+/** Datos del usuario con sesión que recibe el navegador. `role` solo decide qué botones se muestran. */
 const publicUser = (u) => ({
-  id: u.id, username: u.username, full_name: u.full_name,
-  permissions: Array.isArray(u.permissions) ? u.permissions : auth.parsePermissions(u.permissions),
-  access_expires_at: u.access_expires_at !== undefined ? u.access_expires_at : (u.expires_at == null ? null : Number(u.expires_at)),
+  id: u.id, username: u.username, full_name: u.full_name, role: u.role,
+  access_expires_at: u.access_expires_at,
 });
 
 /* ------------------------------ Sesión (público) ------------------------------ */
 
 const sessionRouter = express.Router();
 
-// 10 intentos por IP cada 15 minutos.
-const loginLimiter = auth.rateLimiter({
-  name: 'login',
-  windowMs: 15 * 60 * 1000, max: 10,
-  message: 'Demasiados intentos de inicio de sesión. Esperá 15 minutos e intentá de nuevo.',
+// Límites de inicio de sesión. Solo cuentan los intentos FALLIDOS: varias personas que entran
+// bien desde la misma red (por ejemplo, en una muestra) no se bloquean entre sí.
+//  - 10 fallidos por conexión cada 15 minutos.
+//  - 20 fallidos por nombre de usuario cada 15 minutos (frena adivinar la clave desde muchas conexiones).
+//  - Un tope amplio de 60 pedidos por conexión, para no saturar el servidor.
+const WINDOW = 15 * 60 * 1000;
+const LOGIN_BLOCKED = 'Demasiados intentos de inicio de sesión. Esperá 15 minutos e intentá de nuevo.';
+const loginFailIp = auth.rateLimiter({ name: 'login', windowMs: WINDOW, max: 10, message: LOGIN_BLOCKED });
+const loginFailUser = auth.rateLimiter({
+  name: 'login-usuario', windowMs: WINDOW, max: 20, message: LOGIN_BLOCKED,
+  keyFn: (req) => String((req.body && req.body.username) || '').trim().toLowerCase().slice(0, 60),
 });
+const loginAttempts = auth.rateLimiter({ name: 'login-pedidos', windowMs: WINDOW, max: 60, message: LOGIN_BLOCKED });
 
-sessionRouter.post('/login', loginLimiter, async (req, res) => {
+sessionRouter.post('/login', loginAttempts, async (req, res) => {
   const { username, password } = req.body || {};
   if (!username || !password) throw v.bad('Ingresá usuario y contraseña.');
+  await loginFailIp.check(req, res);
+  await loginFailUser.check(req, res);
   const user = await auth.verifyCredentials(username, password);
-  if (!user) throw new v.HttpError(401, 'Usuario o contraseña incorrectos.');
-  if (auth.isExpired(user)) throw new v.HttpError(401, 'El tiempo de acceso de este usuario terminó. Pedile al administrador que lo renueve.');
-  const { token, expiresAt } = await auth.createSession(user.id, user.expires_at);
+  if (!user) {
+    await loginFailIp.hit(req);
+    await loginFailUser.hit(req);
+    throw new v.HttpError(401, 'Usuario o contraseña incorrectos.');
+  }
+  const isOwner = (await dbm.getOwnerId(db())) === user.id;
+  if (!isOwner && auth.isExpired(user)) throw new v.HttpError(401, 'El tiempo de acceso de este usuario terminó. Pedile al propietario que lo renueve.');
+  const userExpiresAt = isOwner || user.expires_at == null ? null : Number(user.expires_at);
+  const { token, expiresAt } = await auth.createSession(user.id, userExpiresAt);
   auth.setSessionCookie(res, token, expiresAt);
-  res.json({ user: publicUser(user), timezone: config.timezone });
+  res.json({ user: publicUser({ ...user, role: isOwner ? 'owner' : 'staff', access_expires_at: userExpiresAt }), timezone: config.timezone });
 });
 
 sessionRouter.post('/logout', async (req, res) => {
@@ -46,7 +63,7 @@ sessionRouter.post('/logout', async (req, res) => {
   res.json({ ok: true });
 });
 
-sessionRouter.loginLimiter = loginLimiter;
+sessionRouter.loginLimiter = { clear: async () => { await loginFailIp.clear(); await loginFailUser.clear(); await loginAttempts.clear(); } };
 
 /* ------------------------------ Rutas protegidas ------------------------------ */
 
@@ -55,6 +72,8 @@ const router = express.Router();
 router.get('/me', (req, res) => res.json({ user: publicUser(req.user), timezone: config.timezone }));
 
 /* Clientes */
+
+const CLIENTS_LIMIT = 300;
 
 router.get('/clients', async (req, res) => {
   const q = String(req.query.q || '').trim().slice(0, 60);
@@ -68,9 +87,9 @@ router.get('/clients', async (req, res) => {
          FROM events e WHERE e.client_id = c.id AND e.status <> 'cancelada') AS balance_cents
     FROM clients c
     WHERE (? = '' OR c.full_name LIKE ? OR c.phone LIKE ? OR c.email LIKE ?
-           OR (? <> '' AND replace(replace(replace(replace(c.phone,' ',''),'-',''),'(',''),')','') LIKE ?))
-    ORDER BY c.full_name COLLATE NOCASE LIMIT 300`, q, like, like, like, digits, `%${digits}%`);
-  res.json({ clients: rows });
+           OR (? <> '' AND ${phoneLib.digitsSql('c.phone')} LIKE ?))
+    ORDER BY c.full_name COLLATE NOCASE LIMIT ${CLIENTS_LIMIT}`, q, like, like, like, digits, `%${digits}%`);
+  res.json({ clients: rows, limit: CLIENTS_LIMIT, limit_reached: rows.length >= CLIENTS_LIMIT });
 });
 
 router.get('/clients/:id', async (req, res) => {
@@ -86,14 +105,30 @@ router.get('/clients/:id', async (req, res) => {
   res.json({ client });
 });
 
-router.post('/clients', async (req, res) => {
+/**
+ * Antes de crear un cliente se avisa si ya hay otro con el mismo teléfono (comparando solo
+ * dígitos), para no partir su historial en dos fichas. Si es otra persona con ese número,
+ * el panel reenvía con allow_duplicate: true.
+ */
+async function assertNoDuplicatePhone(phone, body, excludeId = null) {
+  if (body.allow_duplicate === true) return;
+  const [other] = await phoneLib.findClientsByPhone(db(), phone, excludeId);
+  if (other) {
+    throw new v.HttpError(409, `Ya existe un cliente con ese teléfono: ${other.full_name}.`, {
+      field: 'phone', existing_client: { id: other.id, full_name: other.full_name, phone: other.phone },
+    });
+  }
+}
+
+router.post('/clients', allow('staff'), async (req, res) => {
   const c = parseClientInput(req.body || {});
+  await assertNoDuplicatePhone(c.phone, req.body || {});
   const info = await db().run('INSERT INTO clients (full_name, phone, email, dni, address, notes) VALUES (?, ?, ?, ?, ?, ?)',
     c.full_name, c.phone, c.email, c.dni, c.address, c.notes);
   res.status(201).json({ client: await db().get('SELECT * FROM clients WHERE id = ?', info.lastInsertRowid) });
 });
 
-router.put('/clients/:id', async (req, res) => {
+router.put('/clients/:id', allow('staff'), async (req, res) => {
   const id = v.id(req.params.id, 'El cliente');
   const c = parseClientInput(req.body || {});
   const info = await db().run(`UPDATE clients SET full_name = ?, phone = ?, email = ?, dni = ?, address = ?, notes = ?, updated_at = datetime('now') WHERE id = ?`,
@@ -102,7 +137,7 @@ router.put('/clients/:id', async (req, res) => {
   res.json({ client: await db().get('SELECT * FROM clients WHERE id = ?', id) });
 });
 
-router.delete('/clients/:id', async (req, res) => {
+router.delete('/clients/:id', allow('owner'), async (req, res) => {
   const id = v.id(req.params.id, 'El cliente');
   const n = (await db().get('SELECT COUNT(*) n FROM events WHERE client_id = ?', id)).n;
   if (n) throw new v.HttpError(409, 'El cliente tiene reservas asociadas y no se puede eliminar.');
@@ -131,14 +166,14 @@ router.get('/services', async (req, res) => {
   res.json({ services: rows });
 });
 
-router.post('/services', async (req, res) => {
+router.post('/services', allow('staff'), async (req, res) => {
   const s = parseService(req.body || {});
   const info = await db().run('INSERT INTO services (name, description, price_cents, price_unit, active, is_demo, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)',
     s.name, s.description, s.price_cents, s.price_unit, s.active, s.is_demo, s.sort_order);
   res.status(201).json({ service: await db().get('SELECT * FROM services WHERE id = ?', info.lastInsertRowid) });
 });
 
-router.put('/services/:id', async (req, res) => {
+router.put('/services/:id', allow('staff'), async (req, res) => {
   const id = v.id(req.params.id, 'El servicio');
   const s = parseService(req.body || {});
   const info = await db().run(`UPDATE services SET name = ?, description = ?, price_cents = ?, price_unit = ?, active = ?, is_demo = ?, sort_order = ?, updated_at = datetime('now') WHERE id = ?`,
@@ -147,7 +182,7 @@ router.put('/services/:id', async (req, res) => {
   res.json({ service: await db().get('SELECT * FROM services WHERE id = ?', id) });
 });
 
-router.delete('/services/:id', async (req, res) => {
+router.delete('/services/:id', allow('owner'), async (req, res) => {
   const id = v.id(req.params.id, 'El servicio');
   const used = (await db().get('SELECT (SELECT COUNT(*) FROM event_services WHERE service_id = ?) + (SELECT COUNT(*) FROM request_services WHERE service_id = ?) n', id, id)).n;
   if (used) throw new v.HttpError(409, 'El servicio está asignado a reservas o solicitudes. Desactivalo en lugar de eliminarlo.');
@@ -162,7 +197,14 @@ const SETTING_RULES = {
   business_name: 80, tagline: 160, about_text: 3000, address: 200, city: 120, phone: 40, whatsapp: 40, email: 120,
   instagram: 200, facebook: 200, maps_url: 500, opening_hours: 300, capacity: 60, event_types: 600, min_gap_hours: 4,
 };
-const INTERNAL_SETTINGS = ['schema_version'];
+/** Nombres visibles de cada dato (los mismos del formulario), para los mensajes de error. */
+const SETTING_LABELS = {
+  business_name: 'Nombre del salón', tagline: 'Frase de presentación', about_text: 'Descripción del salón', address: 'Dirección',
+  city: 'Localidad', phone: 'Teléfono', whatsapp: 'WhatsApp', email: 'Correo electrónico', instagram: 'Instagram',
+  facebook: 'Facebook', maps_url: 'Mapa', opening_hours: 'Horario de atención', capacity: 'Capacidad',
+  event_types: 'Tipos de evento', min_gap_hours: 'Margen mínimo entre eventos',
+};
+const INTERNAL_SETTINGS = ['schema_version', 'demo_services_seeded'];
 
 async function allSettings() {
   const rows = await db().all('SELECT key, value FROM settings');
@@ -173,20 +215,20 @@ router.get('/settings', async (req, res) => {
   res.json({ settings: await allSettings() });
 });
 
-router.put('/settings', async (req, res) => {
+router.put('/settings', allow('owner'), async (req, res) => {
   const b = req.body || {};
   const updates = {};
   for (const [key, max] of Object.entries(SETTING_RULES)) {
     if (b[key] === undefined) continue;
-    updates[key] = v.str(b[key], `El campo "${key}"`, { max }) || '';
+    updates[key] = v.str(b[key], `El campo «${SETTING_LABELS[key]}»`, { max, field: key }) || '';
   }
   if (updates.business_name === '') throw v.bad('El nombre del salón es obligatorio.');
-  if (updates.email) v.email(updates.email);
+  if (updates.email) v.email(updates.email, 'El correo electrónico', { field: 'email' });
   if (updates.min_gap_hours !== undefined) {
     updates.min_gap_hours = String(v.number(updates.min_gap_hours || 0, 'El margen entre eventos', { min: 0, max: 12 }));
   }
   for (const k of ['maps_url', 'instagram', 'facebook']) {
-    if (updates[k] && !/^https:\/\//i.test(updates[k])) throw v.bad(`El enlace de ${k} debe comenzar con https://`);
+    if (updates[k] && !/^https:\/\//i.test(updates[k])) throw v.bad(`El enlace de «${SETTING_LABELS[k]}» debe comenzar con https://`, k);
   }
   await db().transaction(async (tx) => {
     for (const [k, val] of Object.entries(updates)) {
@@ -196,109 +238,111 @@ router.put('/settings', async (req, res) => {
   res.json({ settings: await allSettings() });
 });
 
-/* Usuarios administradores */
+/* Usuarios del panel (solo la cuenta principal los administra) */
 
-const USER_COLS = 'id, username, full_name, active, permissions, expires_at, created_at, last_login_at';
-const userOut = (u) => ({ ...u, permissions: auth.parsePermissions(u.permissions), expires_at: u.expires_at == null ? null : Number(u.expires_at) });
+const USER_COLS = 'id, username, full_name, active, expires_at, created_at, last_login_at';
+const userOut = (u, ownerId) => ({ ...u, role: u.id === ownerId ? 'owner' : 'staff', expires_at: u.expires_at == null ? null : Number(u.expires_at) });
 
-router.get('/users', async (req, res) => {
-  const rows = await db().all(`SELECT ${USER_COLS}, (SELECT COUNT(*) FROM payments p WHERE p.created_by = users.id) AS payments_count FROM users ORDER BY id`);
-  res.json({ users: rows.map(userOut), now: Date.now() });
+/**
+ * Estado de la cuenta principal. Mientras no esté asignada, cualquier usuario con sesión ve la
+ * lista de cuentas (ID, nombre exacto entre comillas, estado) para que el propietario pueda
+ * identificar la suya. No cambia nada. Una vez asignada, solo informa que lo está.
+ */
+router.get('/system/owner', async (req, res) => {
+  const diag = await dbm.ownerDiagnostics(db());
+  if (diag.owner_id !== null) return res.json({ assigned: true });
+  res.json({ assigned: false, users: diag.users.map(({ id, username_quoted, full_name, active, expires_at, created_at, last_login_at }) => ({ id, username_quoted, full_name, active, expires_at, created_at, last_login_at })) });
 });
 
-/** Lee permisos y vencimiento enviados desde el panel. access_minutes vacío o 0 = acceso permanente. */
-function parseAccess(b) {
-  const perms = Array.isArray(b.permissions) ? b.permissions : [];
-  if (perms.some((p) => !auth.PERMISSIONS.includes(p))) throw v.bad('Hay un permiso no válido.', 'permissions');
-  const permissions = auth.PERMISSIONS.filter((p) => perms.includes(p)).join(',');
-  let minutes = null;
-  if (b.temporary) {
-    minutes = Number(b.access_minutes);
-    if (!Number.isInteger(minutes) || minutes < 1 || minutes > auth.MAX_ACCESS_MINUTES) {
-      throw v.bad('El tiempo de acceso debe ser de 1 minuto a 24 horas.', 'access_minutes');
-    }
+router.get('/users', ownerOnly, async (req, res) => {
+  const ownerId = await dbm.getOwnerId(db());
+  const rows = await db().all(`SELECT ${USER_COLS}, (SELECT COUNT(*) FROM payments p WHERE p.created_by = users.id) AS payments_count FROM users ORDER BY id`);
+  res.json({ users: rows.map((u) => userOut(u, ownerId)), now: Date.now() });
+});
+
+/** Vencimiento enviado desde el panel: temporary + access_minutes (1 a 1440), o permanente. */
+function parseExpiry(b) {
+  if (!b.temporary) return null;
+  const minutes = Number(b.access_minutes);
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > auth.MAX_ACCESS_MINUTES) {
+    throw v.bad('El tiempo de acceso debe ser de 1 minuto a 24 horas.', 'access_minutes');
   }
-  return { permissions, expiresAt: minutes ? Date.now() + minutes * 60 * 1000 : null };
+  return Date.now() + minutes * 60 * 1000;
 }
 
-/** Debe quedar siempre al menos un usuario activo, permanente y con acceso a la configuración. */
-async function assertAdminRemains(tx) {
-  const rows = await tx.all('SELECT permissions FROM users WHERE active = 1 AND expires_at IS NULL');
-  if (!rows.some((r) => auth.parsePermissions(r.permissions).includes('admin'))) {
-    throw v.bad('Tiene que quedar al menos un usuario activo, permanente y con permiso de configuración.');
-  }
+/** Busca un usuario adicional. La cuenta principal nunca se modifica por estas rutas. */
+async function findAdditionalUser(tx, id) {
+  const user = await tx.get(`SELECT ${USER_COLS} FROM users WHERE id = ?`, id);
+  if (!user) throw new v.HttpError(404, 'El usuario no existe.');
+  if (user.id === await dbm.getOwnerId(tx)) throw new v.HttpError(403, 'La cuenta principal no se puede modificar, desactivar ni borrar desde acá.');
+  return user;
 }
 
-router.post('/users', async (req, res) => {
+/**
+ * Crea un usuario adicional. Todos reciben el mismo perfil operativo: no se eligen permisos.
+ * Cualquier otro dato enviado (role, permissions, is_owner…) se ignora.
+ * La columna antigua `permissions` se guarda como 'create,edit' para que, si alguna vez se
+ * volviera a la versión anterior del sistema, este usuario tampoco pudiera borrar ni administrar.
+ */
+router.post('/users', allow('owner'), async (req, res) => {
   const b = req.body || {};
   const username = v.str(b.username, 'El usuario', { required: true, min: 3, max: 40, field: 'username' });
   if (!/^[a-zA-Z0-9._-]+$/.test(username)) throw v.bad('El usuario solo puede tener letras, números, punto, guion y guion bajo.', 'username');
   const fullName = v.str(b.full_name, 'El nombre', { required: true, max: 80, field: 'full_name' });
-  const { permissions, expiresAt } = parseAccess(b);
-  const weak = expiresAt ? auth.checkTemporaryPassword(b.password) : auth.checkPasswordStrength(b.password);
+  const expiresAt = parseExpiry(b);
+  const weak = auth.checkPasswordStrength(b.password);
   if (weak) throw v.bad(weak, 'password');
   if (await db().get('SELECT id FROM users WHERE username = ?', username)) throw new v.HttpError(409, 'Ese nombre de usuario ya existe.');
-  const info = await db().run('INSERT INTO users (username, full_name, password_hash, permissions, expires_at) VALUES (?, ?, ?, ?, ?)',
-    username, fullName, await auth.hashPassword(b.password), permissions, expiresAt);
-  res.status(201).json({ user: userOut(await db().get(`SELECT ${USER_COLS} FROM users WHERE id = ?`, info.lastInsertRowid)) });
+  const info = await db().run("INSERT INTO users (username, full_name, password_hash, permissions, expires_at) VALUES (?, ?, ?, 'create,edit', ?)",
+    username, fullName, await auth.hashPassword(b.password), expiresAt);
+  res.status(201).json({ user: userOut(await db().get(`SELECT ${USER_COLS} FROM users WHERE id = ?`, info.lastInsertRowid), await dbm.getOwnerId(db())) });
 });
 
-/** Cambia permisos y tiempo de acceso (y, opcionalmente, la contraseña) de otro usuario. */
-router.put('/users/:id', async (req, res) => {
+/** Modifica nombre, tiempo de acceso y (opcional) restablece la contraseña de un usuario adicional. */
+router.put('/users/:id', allow('owner'), async (req, res) => {
   const id = v.id(req.params.id, 'El usuario');
-  if (id === req.user.id) throw v.bad('No podés cambiar los permisos de tu propio usuario.');
   const b = req.body || {};
-  const user = await db().get(`SELECT ${USER_COLS} FROM users WHERE id = ?`, id);
-  if (!user) throw new v.HttpError(404, 'El usuario no existe.');
   const fullName = v.str(b.full_name, 'El nombre', { required: true, max: 80, field: 'full_name' });
-  const { permissions, expiresAt } = parseAccess(b);
+  const expiresAt = parseExpiry(b);
   let hash = null;
   if (b.password) {
-    const weak = expiresAt ? auth.checkTemporaryPassword(b.password) : auth.checkPasswordStrength(b.password);
+    const weak = auth.checkPasswordStrength(b.password);
     if (weak) throw v.bad(weak, 'password');
     hash = await auth.hashPassword(b.password);
-  } else if (!expiresAt && user.expires_at != null) {
-    // Pasar de temporal a permanente exige una contraseña segura nueva
-    throw v.bad('Para hacer permanente un usuario temporal, poné una contraseña nueva (10 caracteres o más, con letras y números).', 'password');
   }
   await db().transaction(async (tx) => {
-    await tx.run('UPDATE users SET full_name = ?, permissions = ?, expires_at = ?, password_hash = COALESCE(?, password_hash) WHERE id = ?',
-      fullName, permissions, expiresAt, hash, id);
-    await assertAdminRemains(tx);
+    await findAdditionalUser(tx, id);
+    await tx.run('UPDATE users SET full_name = ?, expires_at = ?, password_hash = COALESCE(?, password_hash) WHERE id = ?', fullName, expiresAt, hash, id);
     // Las sesiones abiertas se cierran para que los cambios se apliquen enseguida
     await tx.run('DELETE FROM sessions WHERE user_id = ?', id);
   });
-  res.json({ user: userOut(await db().get(`SELECT ${USER_COLS} FROM users WHERE id = ?`, id)) });
+  res.json({ user: userOut(await db().get(`SELECT ${USER_COLS} FROM users WHERE id = ?`, id), await dbm.getOwnerId(db())) });
 });
 
-router.put('/users/:id/active', async (req, res) => {
+/** Desactiva (cierra sus sesiones al instante) o reactiva un usuario adicional. */
+router.put('/users/:id/active', allow('owner'), async (req, res) => {
   const id = v.id(req.params.id, 'El usuario');
-  if (id === req.user.id) throw v.bad('No podés desactivar tu propio usuario.');
   const active = req.body && req.body.active ? 1 : 0;
   await db().transaction(async (tx) => {
-    const info = await tx.run('UPDATE users SET active = ? WHERE id = ?', active, id);
-    if (!info.changes) throw new v.HttpError(404, 'El usuario no existe.');
-    if (!active) {
-      await assertAdminRemains(tx);
-      await tx.run('DELETE FROM sessions WHERE user_id = ?', id);
-    }
+    await findAdditionalUser(tx, id);
+    await tx.run('UPDATE users SET active = ? WHERE id = ?', active, id);
+    await tx.run('DELETE FROM sessions WHERE user_id = ?', id);
   });
   res.json({ ok: true });
 });
 
-/** Borra un usuario (por ejemplo, uno temporal que ya no se usa). Los pagos que cargó quedan registrados. */
-router.delete('/users/:id', async (req, res) => {
+/** Borra un usuario adicional (sus sesiones se borran con él). Los pagos que cargó quedan registrados. */
+router.delete('/users/:id', allow('owner'), async (req, res) => {
   const id = v.id(req.params.id, 'El usuario');
-  if (id === req.user.id) throw v.bad('No podés borrar tu propio usuario.');
   await db().transaction(async (tx) => {
-    const info = await tx.run('DELETE FROM users WHERE id = ?', id);
-    if (!info.changes) throw new v.HttpError(404, 'El usuario no existe.');
-    await assertAdminRemains(tx);
+    await findAdditionalUser(tx, id);
+    await tx.run('DELETE FROM sessions WHERE user_id = ?', id);
+    await tx.run('DELETE FROM users WHERE id = ?', id);
   });
   res.json({ ok: true });
 });
 
-router.post('/me/password', async (req, res) => {
+router.post('/me/password', allow(SELF), async (req, res) => {
   const { current_password: current, new_password: next } = req.body || {};
   if (!await auth.verifyCredentials(req.user.username, current)) throw v.bad('La contraseña actual no es correcta.', 'current_password');
   const weak = auth.checkPasswordStrength(next);
@@ -327,7 +371,7 @@ router.get('/gallery', async (req, res) => {
   res.json({ images: await db().all('SELECT id, url, caption, sort_order FROM gallery_images ORDER BY sort_order, id') });
 });
 
-router.post('/gallery', (req, res, next) => {
+router.post('/gallery', allow('owner'), (req, res, next) => {
   upload.single('image')(req, res, async (err) => {
     if (err) {
       if (err.code === 'LIMIT_FILE_SIZE') return next(v.bad('La imagen supera los 4 MB. Reducí su tamaño e intentá de nuevo.'));
@@ -345,7 +389,7 @@ router.post('/gallery', (req, res, next) => {
   });
 });
 
-router.put('/gallery/:id', async (req, res) => {
+router.put('/gallery/:id', allow('owner'), async (req, res) => {
   const id = v.id(req.params.id, 'La imagen');
   const b = req.body || {};
   const info = await db().run('UPDATE gallery_images SET caption = ?, sort_order = ? WHERE id = ?',
@@ -354,7 +398,7 @@ router.put('/gallery/:id', async (req, res) => {
   res.json({ ok: true });
 });
 
-router.delete('/gallery/:id', async (req, res) => {
+router.delete('/gallery/:id', allow('owner'), async (req, res) => {
   const id = v.id(req.params.id, 'La imagen');
   const img = await db().get('SELECT storage_key FROM gallery_images WHERE id = ?', id);
   if (!img) throw new v.HttpError(404, 'La imagen no existe.');

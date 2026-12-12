@@ -1,4 +1,4 @@
-import { h, api, badge, dateShort, dateLong, dateTime, empty, setTitle, toast, modal, confirmDialog, field, input, select, clearErrors, showFormError, withBusy, money, STATUS, REQUEST_STATUS } from '../core.js';
+import { h, api, badge, dateShort, dateLong, dateTime, empty, setTitle, toast, modal, confirmDialog, field, input, select, clearErrors, showFormError, withBusy, money, STATUS, REQUEST_STATUS, limitNotice } from '../core.js';
 import { businessSettings, whatsappDialog, templates, waAnchor } from '../comms.js';
 import { refreshPendingBadge } from '../app.js';
 
@@ -10,7 +10,8 @@ export async function renderList(root, { query }) {
 
   async function load() {
     box.replaceChildren(h('div', { class: 'card__body' }, h('div', { class: 'skeleton' })));
-    const { requests, counts } = await api(`/api/admin/requests${status ? `?status=${status}` : ''}`);
+    const res = await api(`/api/admin/requests${status ? `?status=${status}` : ''}`);
+    const { requests, counts } = res;
     seg.replaceChildren(...[['pendiente', 'Pendientes'], ['aprobada', 'Aprobadas'], ['rechazada', 'Rechazadas'], ['', 'Todas']].map(([k, l]) => h('button', {
       type: 'button', class: status === k ? 'is-on' : '', 'aria-pressed': String(status === k),
       text: k ? `${l} (${counts[k] || 0})` : l, onclick: () => { status = k; load(); },
@@ -19,7 +20,7 @@ export async function renderList(root, { query }) {
       box.replaceChildren(empty(status === 'pendiente' ? 'No hay solicitudes pendientes' : 'No hay solicitudes', 'Las consultas enviadas desde la página web aparecerán aquí.'));
       return;
     }
-    box.replaceChildren(h('div', { class: 'table-wrap' }, h('table', { class: 'table table--cards' },
+    box.replaceChildren(...[limitNotice(res)].filter(Boolean), h('div', { class: 'table-wrap' }, h('table', { class: 'table table--cards' },
       h('thead', {}, h('tr', {}, ['Recibida', 'Solicitante', 'Evento', 'Fecha pedida', 'Invitados', 'Estado'].map((t) => h('th', { text: t })))),
       h('tbody', {}, requests.map((r) => h('tr', { class: 'is-link', tabindex: '0', onclick: () => { location.hash = `#/solicitudes/${r.id}`; }, onkeydown: (k) => { if (k.key === 'Enter') location.hash = `#/solicitudes/${r.id}`; } },
         h('td', { 'data-label': 'Recibida', class: 'cell-sub nowrap', text: dateTime(r.created_at) }),
@@ -48,15 +49,15 @@ export async function renderDetail(root, { id }) {
       r.tentative.map((c) => h('div', {}, h('a', { href: `#/reservas/${c.id}`, text: `#${c.id} ${c.client_name} · ${STATUS[c.status]}` })))));
   }
   const actions = r.status === 'pendiente' ? [
-    h('button', { perm: 'create', class: 'btn btn--ok', text: 'Aprobar y crear reserva', onclick: () => approveDialog(r) }),
-    h('button', { perm: 'edit', class: 'btn btn--danger', text: 'Rechazar', onclick: async () => {
+    h('button', { class: 'btn btn--ok', text: 'Aprobar y crear reserva', onclick: () => approveDialog(r) }),
+    h('button', { class: 'btn btn--danger', text: 'Rechazar', onclick: async () => {
       const res = await confirmDialog({ title: 'Rechazar solicitud', message: 'La solicitud quedará como rechazada. Recordá avisarle al cliente.', confirmText: 'Rechazar', danger: true, input: { label: 'Motivo (uso interno, opcional)', placeholder: 'Ej.: fecha no disponible' } });
       if (!res) return;
       try { await api(`/api/admin/requests/${r.id}/reject`, { method: 'POST', body: { reason: res.value } }); toast('Solicitud rechazada.'); refreshPendingBadge(); reload(); } catch (err) { toast(err.message, 'error'); }
     } }),
   ] : r.status === 'rechazada' ? [
-    h('button', { perm: 'edit', class: 'btn', text: 'Volver a pendiente', onclick: async () => { try { await api(`/api/admin/requests/${r.id}/reopen`, { method: 'POST' }); toast('Solicitud reabierta.'); reload(); } catch (err) { toast(err.message, 'error'); } } }),
-    h('button', { perm: 'delete', class: 'btn btn--ghost', text: 'Eliminar', onclick: async () => {
+    h('button', { class: 'btn', text: 'Volver a pendiente', onclick: async () => { try { await api(`/api/admin/requests/${r.id}/reopen`, { method: 'POST' }); toast('Solicitud reabierta.'); reload(); } catch (err) { toast(err.message, 'error'); } } }),
+    h('button', { perm: 'owner', class: 'btn btn--ghost', text: 'Eliminar', onclick: async () => {
       if (!await confirmDialog({ title: 'Eliminar solicitud', message: 'Se eliminará definitivamente.', confirmText: 'Eliminar', danger: true })) return;
       try { await api(`/api/admin/requests/${r.id}`, { method: 'DELETE' }); toast('Solicitud eliminada.'); location.hash = '#/solicitudes'; } catch (err) { toast(err.message, 'error'); }
     } }),

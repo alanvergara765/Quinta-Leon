@@ -24,4 +24,6 @@ module.exports = {
   adminPassword: (process.env.ADMIN_PASSWORD || '').trim(),
   // Si vale 1, al arrancar se restablece la clave de ADMIN_USERNAME con ADMIN_PASSWORD (para recuperar el acceso).
   adminReset: process.env.ADMIN_RESET_PASSWORD === '1',
+  // ID interno de la cuenta principal, indicado a mano por el propietario (solo si todavía no hay una).
+  ownerUserId: (process.env.OWNER_USER_ID || '').trim(),
 };

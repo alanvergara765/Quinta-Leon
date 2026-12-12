@@ -43,7 +43,10 @@ function createApp() {
   app.use('/api', auth.requireSameOriginWrite);
   app.use('/api/public', publicRoutes);
   app.use('/api/auth', adminCore.sessionRouter);
-  app.use('/api/admin', auth.requireAuth, auth.requirePermission, adminCore.router, adminEvents);
+  // Cada ruta del panel declara su permiso (ver allow() en auth.js); si falta alguno, no arranca.
+  auth.assertRoutesDeclarePermissions(adminCore.router, 'admin-core');
+  auth.assertRoutesDeclarePermissions(adminEvents, 'admin-events');
+  app.use('/api/admin', auth.requireAuth, adminCore.router, adminEvents);
   app.use('/api', (req, res, next) => next(new HttpError(404, 'Recurso no encontrado.')));
 
   // ---- Archivos estáticos ----

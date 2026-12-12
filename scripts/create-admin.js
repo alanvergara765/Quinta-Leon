@@ -1,6 +1,8 @@
 'use strict';
 /**
- * Crea un usuario administrador o cambia la contraseña de uno existente.
+ * Crea un usuario del panel o cambia la contraseña de uno existente.
+ * Si la base no tiene ningún usuario, el que se crea queda como CUENTA PRINCIPAL (propietario).
+ * Si ya hay usuarios, el nuevo es un usuario adicional (la cuenta principal se asigna con `npm run owner`).
  * Usa la base indicada en el .env (o Turso si están TURSO_DATABASE_URL y TURSO_AUTH_TOKEN).
  * Uso interactivo:   npm run create-admin
  * Uso no interactivo: npm run create-admin -- --user propietario --name "Nombre" --password "Clave123segura"
@@ -45,8 +47,15 @@ function ask(rl, question, { hidden = false } = {}) {
       await db.run('DELETE FROM sessions WHERE user_id = ?', existing.id);
       console.log(`✔ Contraseña actualizada para "${username}".`);
     } else {
-      await db.run('INSERT INTO users (username, full_name, password_hash) VALUES (?, ?, ?)', username, fullName, await auth.hashPassword(password));
-      console.log(`✔ Usuario administrador "${username}" creado.`);
+      const hash = await auth.hashPassword(password);
+      const { n } = await db.get('SELECT COUNT(*) AS n FROM users');
+      if (n === 0) {
+        const id = await dbm.createFirstOwner(db, username, fullName, hash, 'instalación inicial (npm run create-admin)');
+        console.log(`✔ Usuario "${username}" creado como cuenta principal (ID ${id}).`);
+      } else {
+        await db.run("INSERT INTO users (username, full_name, password_hash, permissions) VALUES (?, ?, ?, 'create,edit')", username, fullName, hash);
+        console.log(`✔ Usuario "${username}" creado como usuario adicional.`);
+      }
     }
   } catch (e) {
     console.error(`✘ ${e.message}`);
