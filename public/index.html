@@ -10,6 +10,7 @@
   <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/fonts.css">
   <link rel="stylesheet" href="/css/site.css">
+  <link rel="stylesheet" href="/css/theme-switch.css">
   <script src="/js/theme.js"></script>
   <script src="/js/whatsapp.js" defer></script>
   <script src="/js/site.js" defer></script>
@@ -32,9 +33,8 @@
         <a href="#solicitar" class="btn btn--gold btn--sm">Solicitar evento</a>
       </nav>
       <div class="topbar__actions">
-        <button class="theme-toggle" type="button" data-theme-toggle aria-label="Cambiar a modo oscuro" title="Cambiar a modo oscuro">
-          <svg class="theme-toggle__moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z"/></svg>
-          <svg class="theme-toggle__sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>
+        <button class="theme-switch" type="button" data-theme-toggle aria-label="Cambiar a modo oscuro" title="Cambiar a modo oscuro">
+          <span class="theme-switch__track" aria-hidden="true"><span class="theme-switch__orb"><svg class="ts-dot ts-dot--1" viewBox="0 0 100 100" focusable="false"><circle cx="50" cy="50" r="50"/></svg><svg class="ts-dot ts-dot--2" viewBox="0 0 100 100" focusable="false"><circle cx="50" cy="50" r="50"/></svg><svg class="ts-dot ts-dot--3" viewBox="0 0 100 100" focusable="false"><circle cx="50" cy="50" r="50"/></svg><svg class="ts-ray ts-ray--1" viewBox="0 0 100 100" focusable="false"><circle cx="50" cy="50" r="50"/></svg><svg class="ts-ray ts-ray--2" viewBox="0 0 100 100" focusable="false"><circle cx="50" cy="50" r="50"/></svg><svg class="ts-ray ts-ray--3" viewBox="0 0 100 100" focusable="false"><circle cx="50" cy="50" r="50"/></svg><svg class="ts-cloud ts-cloud--dark ts-cloud--1" viewBox="0 0 100 100" focusable="false"><circle cx="50" cy="50" r="50"/></svg><svg class="ts-cloud ts-cloud--dark ts-cloud--2" viewBox="0 0 100 100" focusable="false"><circle cx="50" cy="50" r="50"/></svg><svg class="ts-cloud ts-cloud--dark ts-cloud--3" viewBox="0 0 100 100" focusable="false"><circle cx="50" cy="50" r="50"/></svg><svg class="ts-cloud ts-cloud--light ts-cloud--4" viewBox="0 0 100 100" focusable="false"><circle cx="50" cy="50" r="50"/></svg><svg class="ts-cloud ts-cloud--light ts-cloud--5" viewBox="0 0 100 100" focusable="false"><circle cx="50" cy="50" r="50"/></svg><svg class="ts-cloud ts-cloud--light ts-cloud--6" viewBox="0 0 100 100" focusable="false"><circle cx="50" cy="50" r="50"/></svg></span><span class="theme-switch__stars"><svg class="ts-star ts-star--1" viewBox="0 0 20 20" focusable="false"><path d="M 0 10 C 10 10,10 10 ,0 10 C 10 10 , 10 10 , 10 20 C 10 10 , 10 10 , 20 10 C 10 10 , 10 10 , 10 0 C 10 10,10 10 ,0 10 Z"/></svg><svg class="ts-star ts-star--2" viewBox="0 0 20 20" focusable="false"><path d="M 0 10 C 10 10,10 10 ,0 10 C 10 10 , 10 10 , 10 20 C 10 10 , 10 10 , 20 10 C 10 10 , 10 10 , 10 0 C 10 10,10 10 ,0 10 Z"/></svg><svg class="ts-star ts-star--3" viewBox="0 0 20 20" focusable="false"><path d="M 0 10 C 10 10,10 10 ,0 10 C 10 10 , 10 10 , 10 20 C 10 10 , 10 10 , 20 10 C 10 10 , 10 10 , 10 0 C 10 10,10 10 ,0 10 Z"/></svg><svg class="ts-star ts-star--4" viewBox="0 0 20 20" focusable="false"><path d="M 0 10 C 10 10,10 10 ,0 10 C 10 10 , 10 10 , 10 20 C 10 10 , 10 10 , 20 10 C 10 10 , 10 10 , 10 0 C 10 10,10 10 ,0 10 Z"/></svg></span></span>
         </button>
         <button class="nav-toggle" id="navToggle" aria-expanded="false" aria-controls="mainNav">
           <span class="sr-only">Abrir menú</span><span class="nav-toggle__bar"></span>

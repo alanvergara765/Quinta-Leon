@@ -1,0 +1,60 @@
+/*
+ * Interruptor de modo claro / oscuro (sitio público y panel).
+ * From Uiverse.io by RiccardoRapelli - https://uiverse.io/RiccardoRapelli/jolly-chicken-91
+ * MIT License, Copyright (c) RiccardoRapelli (Riccardo Rapelli)
+ *
+ * Adaptado a Quinta León: es un <button data-theme-toggle> (lo maneja /js/theme.js) en lugar
+ * de un checkbox; el estado "oscuro" sale de [data-theme="dark"] en <html>; las ids pasaron a
+ * clases (en el panel hay dos interruptores en la misma página); colores de la marca y tamaño
+ * reducido (46 × 26 px) escalando el diseño original de 60 × 34 px.
+ */
+.theme-switch { position: relative; display: inline-block; flex: none; width: 46px; height: 26px; padding: 0; margin: 0; border: 0;
+  border-radius: 999px; background: none; cursor: pointer; box-shadow: 0 0 0 1px rgba(201, 163, 90, .45); -webkit-tap-highlight-color: transparent; }
+.theme-switch:hover { box-shadow: 0 0 0 1px #c9a35a; }
+.theme-switch:focus-visible { outline: 3px solid #c9a35a; outline-offset: 3px; }
+
+.theme-switch__track { position: absolute; top: 0; left: 0; width: 60px; height: 34px; transform: scale(.7667); transform-origin: 0 0;
+  border-radius: 34px; overflow: hidden; z-index: 0; background-color: #9c7a3a; transition: background-color .4s; }
+.theme-switch__orb { position: absolute; height: 26px; width: 26px; left: 4px; bottom: 4px; border-radius: 50%;
+  background-color: #f3d9a0; transition: transform .4s, background-color .4s; }
+
+[data-theme="dark"] .theme-switch__track { background-color: #16120e; }
+[data-theme="dark"] .theme-switch__orb { transform: translateX(26px); background-color: #efe6d4; }
+
+.theme-switch svg { position: absolute; display: block; }
+.ts-dot { opacity: 0; transition: .4s; fill: #b9ad9c; z-index: 4; }
+[data-theme="dark"] .ts-dot { opacity: 1; }
+.ts-dot--1 { left: 10px; top: 3px; width: 6px; height: 6px; }
+.ts-dot--2 { left: 2px; top: 10px; width: 10px; height: 10px; }
+.ts-dot--3 { left: 16px; top: 18px; width: 3px; height: 3px; }
+
+.ts-ray { z-index: -1; fill: #fff; opacity: .1; }
+.ts-ray--1 { left: -8px; top: -8px; width: 43px; height: 43px; }
+.ts-ray--2 { left: -50%; top: -50%; width: 55px; height: 55px; }
+.ts-ray--3 { left: -18px; top: -18px; width: 60px; height: 60px; }
+
+.ts-cloud { animation: ts-cloud-move 6s infinite; }
+.ts-cloud--light { fill: #f7f1e6; }
+.ts-cloud--dark { fill: #e4d9c4; animation-delay: 1s; }
+.ts-cloud--1 { left: 30px; top: 15px; width: 40px; }
+.ts-cloud--2 { left: 44px; top: 10px; width: 20px; }
+.ts-cloud--3 { left: 18px; top: 24px; width: 30px; }
+.ts-cloud--4 { left: 36px; top: 18px; width: 40px; }
+.ts-cloud--5 { left: 48px; top: 14px; width: 20px; }
+.ts-cloud--6 { left: 22px; top: 26px; width: 30px; }
+
+.theme-switch__stars { position: absolute; inset: 0; transform: translateY(-32px); opacity: 0; transition: .4s; }
+[data-theme="dark"] .theme-switch__stars { transform: translateY(0); opacity: 1; }
+.ts-star { fill: #e0c48a; transition: .4s; animation: ts-star-twinkle 2s infinite; }
+.ts-star--1 { width: 20px; top: 2px; left: 3px; animation-delay: .3s; }
+.ts-star--2 { width: 6px; top: 16px; left: 3px; }
+.ts-star--3 { width: 12px; top: 20px; left: 10px; animation-delay: .6s; }
+.ts-star--4 { width: 18px; top: 0; left: 18px; animation-delay: 1.3s; }
+
+@keyframes ts-cloud-move { 0% { transform: translateX(0); } 40% { transform: translateX(4px); } 80% { transform: translateX(-4px); } 100% { transform: translateX(0); } }
+@keyframes ts-star-twinkle { 0% { transform: scale(1); } 40% { transform: scale(1.2); } 80% { transform: scale(.8); } 100% { transform: scale(1); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .ts-cloud, .ts-star { animation: none; }
+}
+@media print { .theme-switch { display: none !important; } }

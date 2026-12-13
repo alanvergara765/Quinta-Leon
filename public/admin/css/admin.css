@@ -131,16 +131,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .topbar__user { font-size: .88rem; color: var(--muted); }
 .menu-btn { display: none; }
 
-/* Botón de modo claro / oscuro */
-.theme-toggle { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line-2); background: var(--surface); color: var(--accent-ink);
-  display: inline-grid; place-items: center; padding: 0; cursor: pointer; flex: none; transition: border-color .15s, background .15s; }
-.theme-toggle:hover { border-color: var(--accent); }
-.theme-toggle svg { grid-area: 1 / 1; width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.theme-toggle__moon { fill: currentColor; stroke: none; }
-.theme-toggle__sun, [data-theme="dark"] .theme-toggle__moon { display: none; }
-[data-theme="dark"] .theme-toggle__sun { display: block; }
-.theme-toggle--float { position: absolute; top: 16px; right: 16px; background: transparent; color: #e0c48a; border-color: rgba(214, 176, 98, .45); }
-.theme-toggle--float:hover { background: rgba(214, 176, 98, .12); border-color: #d6b062; }
 .login { position: relative; }
 .view { padding: 1.5rem 1.6rem 3rem; max-width: 1280px; width: 100%; outline: none; }
 .scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, .4); z-index: 39; }
@@ -453,7 +443,7 @@ table.table { width: 100%; border-collapse: collapse; font-size: .9rem; }
   @page { size: A4; margin: 14mm; }
   :root, [data-theme="dark"] { color-scheme: light !important; background: #fff !important; }
   html, body, .app, .main, .view { background: #fff !important; }
-  .sidebar, .topbar, .no-print, .toasts, #modalRoot, .scrim, .theme-toggle { display: none !important; }
+  .sidebar, .topbar, .no-print, .toasts, #modalRoot, .scrim, .theme-switch { display: none !important; }
   .app { display: block !important; }
   .main, .view { padding: 0 !important; margin: 0 !important; }
   .doc { width: 100%; border: 0; box-shadow: none; border-radius: 0; padding: 0; font-size: 10.5pt; }
@@ -511,3 +501,6 @@ table.table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .page-head h1, .page-head h2, .page-head p, .card__head h2, .cell-main, .cell-sub, .modal__title,
 .user-row .grow, .list li, td, .alert { overflow-wrap: anywhere; }
 .page-head > *, .card__head > * { min-width: 0; }
+
+/* Interruptor de tema flotante en la pantalla de inicio de sesión (estilos del interruptor en /css/theme-switch.css) */
+.login .theme-switch--float { position: absolute; top: 20px; right: 20px; }

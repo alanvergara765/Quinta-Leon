@@ -100,14 +100,6 @@ button, input, select, textarea { font: inherit; }
 .nav { display: flex; align-items: center; gap: 1.6rem; margin-left: auto; }
 .topbar__actions { display: flex; align-items: center; gap: .4rem; margin-left: 1.2rem; }
 
-/* Botón de modo claro / oscuro (la barra es oscura en los dos modos) */
-.theme-toggle { width: 40px; height: 40px; border-radius: 50%; border: 1.5px solid rgba(201, 163, 90, .45); background: transparent; color: var(--gold-2);
-  display: inline-grid; place-items: center; padding: 0; cursor: pointer; flex: none; transition: border-color .2s, background .2s; }
-.theme-toggle:hover { border-color: var(--gold); background: rgba(201, 163, 90, .12); }
-.theme-toggle svg { grid-area: 1 / 1; width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.theme-toggle__moon { fill: currentColor; stroke: none; }
-.theme-toggle__sun, [data-theme="dark"] .theme-toggle__moon { display: none; }
-[data-theme="dark"] .theme-toggle__sun { display: block; }
 .nav a:not(.btn) { text-decoration: none; font-size: .92rem; color: rgba(247, 241, 230, .82); }
 .nav a:not(.btn):hover { color: var(--gold-2); }
 .nav-toggle { display: none; background: none; border: 0; width: 44px; height: 44px; cursor: pointer; position: relative; }
@@ -324,7 +316,6 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .topbar { background: rgba(22, 18, 14, .88); -webkit-backdrop-filter: blur(20px) saturate(150%); backdrop-filter: blur(20px) saturate(150%);
   border-bottom: 1px solid rgba(224, 196, 138, .16); box-shadow: 0 10px 30px -18px rgba(0, 0, 0, .6); }
 .brand__mark { background: linear-gradient(145deg, rgba(201, 163, 90, .2), rgba(201, 163, 90, .04)); box-shadow: 0 1px 0 rgba(247, 241, 230, .12) inset; }
-.theme-toggle { background: rgba(247, 241, 230, .05); }
 
 /* ---------- Botones ---------- */
 .btn--gold { box-shadow: 0 1px 0 rgba(255, 255, 255, .35) inset, 0 10px 24px -12px rgba(201, 163, 90, .75); }
