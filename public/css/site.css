@@ -25,9 +25,9 @@
   /* Superficies y estados de las secciones claras (cambian con el modo oscuro) */
   --surface: #fff;
   --bg-alt: #f7f1e6;
-  --free-hover: var(--free-hover);
-  --check-on: var(--check-on);
-  --invalid-bg: var(--invalid-bg);
+  --free-hover: #eef5ef;
+  --check-on: #fbf4e6;
+  --invalid-bg: #fdf1ee;
   --past: #b9ad9c;
   --err-bg: #fdecea; --err-ink: #8a2a1b; --err-line: #f1c3bb;
   color-scheme: light;
@@ -263,6 +263,173 @@ button, input, select, textarea { font: inherit; }
   .cal__day { font-size: .9rem; border-radius: 8px; }
   .hero__actions .btn { flex: 1 1 100%; }
 }
+
+
+/* ==========================================================================
+   Vidrio (glassmorphism)
+   Misma paleta: las superficies se arman con carbón, oro y crema translúcidos,
+   desenfoque y bordes de luz. Solo afecta al sitio público.
+   ========================================================================== */
+:root {
+  --glass: rgba(255, 253, 249, .66);
+  --glass-strong: rgba(255, 253, 249, .82);
+  --glass-field: rgba(255, 255, 255, .72);
+  --glass-line: rgba(255, 255, 255, .7);
+  --glass-edge: rgba(201, 163, 90, .26);
+  --glass-shadow: 0 1px 0 rgba(255, 255, 255, .6) inset, 0 18px 40px -18px rgba(22, 18, 14, .22), 0 4px 14px -6px rgba(22, 18, 14, .08);
+  --glass-dark: rgba(34, 28, 22, .5);
+  --glass-dark-line: rgba(224, 196, 138, .16);
+  --glass-dark-shadow: 0 1px 0 rgba(247, 241, 230, .06) inset, 0 24px 48px -20px rgba(0, 0, 0, .55);
+  --blur: 18px;
+  --blur-sm: 10px;
+  --glow-1: rgba(201, 163, 90, .34);
+  --glow-2: rgba(224, 196, 138, .28);
+  --glow-3: rgba(138, 106, 44, .18);
+}
+[data-theme="dark"] {
+  --glass: rgba(34, 28, 22, .58);
+  --glass-strong: rgba(34, 28, 22, .78);
+  --glass-field: rgba(22, 18, 14, .55);
+  --glass-line: rgba(224, 196, 138, .14);
+  --glass-edge: rgba(224, 196, 138, .2);
+  --glass-shadow: 0 1px 0 rgba(247, 241, 230, .05) inset, 0 20px 44px -18px rgba(0, 0, 0, .6);
+  --glow-1: rgba(201, 163, 90, .14);
+  --glow-2: rgba(224, 196, 138, .08);
+  --glow-3: rgba(138, 106, 44, .16);
+}
+
+/* Fondo ambiental: luces doradas suaves y fijas detrás de las secciones claras */
+body { background: var(--paper); }
+body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(42vmax 42vmax at 8% 18%, var(--glow-1), transparent 70%),
+    radial-gradient(38vmax 38vmax at 92% 46%, var(--glow-2), transparent 70%),
+    radial-gradient(46vmax 40vmax at 30% 96%, var(--glow-3), transparent 70%),
+    var(--paper); }
+.section:not(.section--dark):not(.section--cream) { background: transparent; }
+.section--cream { background: color-mix(in srgb, var(--bg-alt) 55%, transparent); }
+
+/* Superficies de vidrio reutilizables */
+.facts, .service, .cal, .form, .success {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(140%);
+  backdrop-filter: blur(var(--blur)) saturate(140%);
+  border: 1px solid var(--glass-line);
+  box-shadow: var(--glass-shadow);
+}
+
+/* ---------- Barra superior ---------- */
+.topbar { background: rgba(22, 18, 14, .88); -webkit-backdrop-filter: blur(20px) saturate(150%); backdrop-filter: blur(20px) saturate(150%);
+  border-bottom: 1px solid rgba(224, 196, 138, .16); box-shadow: 0 10px 30px -18px rgba(0, 0, 0, .6); }
+.brand__mark { background: linear-gradient(145deg, rgba(201, 163, 90, .2), rgba(201, 163, 90, .04)); box-shadow: 0 1px 0 rgba(247, 241, 230, .12) inset; }
+.theme-toggle { background: rgba(247, 241, 230, .05); }
+
+/* ---------- Botones ---------- */
+.btn--gold { box-shadow: 0 1px 0 rgba(255, 255, 255, .35) inset, 0 10px 24px -12px rgba(201, 163, 90, .75); }
+.btn--gold:hover { box-shadow: 0 1px 0 rgba(255, 255, 255, .45) inset, 0 14px 28px -12px rgba(201, 163, 90, .85); }
+.btn--ghost { background: rgba(247, 241, 230, .07); -webkit-backdrop-filter: blur(var(--blur-sm)); backdrop-filter: blur(var(--blur-sm));
+  border-color: rgba(247, 241, 230, .28); box-shadow: 0 1px 0 rgba(247, 241, 230, .1) inset; }
+.btn--ghost:hover { background: rgba(201, 163, 90, .12); }
+.btn--ghost-dark { background: var(--glass); -webkit-backdrop-filter: blur(var(--blur-sm)); backdrop-filter: blur(var(--blur-sm)); border-color: var(--glass-edge); }
+
+/* ---------- Portada ---------- */
+.hero { position: relative; overflow: hidden; isolation: isolate;
+  background:
+    radial-gradient(900px 520px at 88% -8%, rgba(201, 163, 90, .26), transparent 62%),
+    radial-gradient(700px 480px at -6% 108%, rgba(138, 106, 44, .3), transparent 64%),
+    var(--ink); }
+.hero::before, .hero::after { content: ''; position: absolute; z-index: -1; border-radius: 50%; pointer-events: none; filter: blur(60px); }
+.hero::before { width: 420px; height: 420px; right: 6%; top: 14%; background: rgba(201, 163, 90, .22); }
+.hero::after { width: 320px; height: 320px; left: 32%; bottom: -120px; background: rgba(224, 196, 138, .12); }
+.hero__media { padding: 10px; background: rgba(247, 241, 230, .06); border: 1px solid rgba(224, 196, 138, .22);
+  -webkit-backdrop-filter: blur(var(--blur)); backdrop-filter: blur(var(--blur)); border-radius: 24px;
+  box-shadow: 0 1px 0 rgba(247, 241, 230, .1) inset, 0 34px 70px -24px rgba(0, 0, 0, .7); }
+.hero__media img { border-radius: 16px; }
+.tag-provisional { left: 22px; bottom: 22px; background: rgba(22, 18, 14, .5); -webkit-backdrop-filter: blur(var(--blur-sm)); backdrop-filter: blur(var(--blur-sm));
+  border-color: rgba(224, 196, 138, .35); }
+.gallery__item .tag-provisional { left: 12px; bottom: 12px; }
+
+/* ---------- Secciones oscuras: luces para que el vidrio tenga profundidad ---------- */
+.section--dark { position: relative; isolation: isolate;
+  background:
+    radial-gradient(700px 420px at 100% 0%, rgba(201, 163, 90, .13), transparent 65%),
+    radial-gradient(600px 400px at 0% 100%, rgba(138, 106, 44, .16), transparent 65%),
+    var(--ink-2); }
+
+/* ---------- Nosotros ---------- */
+.facts { gap: 0; border-radius: 20px; }
+.fact { background: transparent; border-bottom: 1px solid var(--glass-edge); }
+.fact:last-child { border-bottom: 0; }
+
+/* ---------- Galería ---------- */
+.gallery__item { border-radius: 16px; border: 1px solid rgba(224, 196, 138, .16); box-shadow: 0 18px 40px -22px rgba(0, 0, 0, .7); }
+.gallery__item figcaption:not(.tag-provisional) { inset: auto 10px 10px 10px; padding: .55rem .85rem; border-radius: 12px;
+  background: rgba(22, 18, 14, .5); -webkit-backdrop-filter: blur(var(--blur-sm)); backdrop-filter: blur(var(--blur-sm));
+  border: 1px solid rgba(247, 241, 230, .14); color: var(--cream); }
+
+/* ---------- Servicios ---------- */
+.service { border-radius: 18px; transition: transform .25s, box-shadow .25s, border-color .25s; }
+.service::before { content: ''; position: absolute; left: 1.3rem; right: 1.3rem; top: 0; height: 2px; border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--gold), transparent); opacity: .55; }
+.service:hover { transform: translateY(-3px); border-color: var(--glass-edge); box-shadow: 0 1px 0 rgba(255, 255, 255, .5) inset, 0 26px 50px -22px rgba(22, 18, 14, .32); }
+.badge-demo { background: color-mix(in srgb, var(--gold) 16%, transparent); border: 1px solid var(--glass-edge); }
+
+/* ---------- Disponibilidad ---------- */
+.cal { border-radius: 22px; }
+.cal__nav { background: var(--glass-field); border-color: var(--glass-edge); }
+.cal__day { background: var(--glass-field); }
+.cal__day--past { background: transparent; }
+.cal__day--busy { background: var(--busy); }
+.cal__day--partial { background: linear-gradient(135deg, rgba(208, 138, 46, .3) 50%, var(--glass-field) 50%); }
+.dot--free { background: var(--glass-field); }
+
+/* ---------- Formulario ---------- */
+.form { padding: clamp(1.2rem, 3.5vw, 2.2rem); border-radius: 22px; }
+.field input, .field select, .field textarea, .check { background: var(--glass-field); border-color: var(--glass-edge); }
+.field input:focus, .field select:focus, .field textarea:focus { background: var(--glass-strong); }
+.check:has(input:checked) { background: var(--check-on); }
+.field .is-invalid { background: var(--invalid-bg); }
+.success { border-radius: 22px; }
+
+/* ---------- Contacto ---------- */
+.contact__list { padding: 1.4rem 1.5rem; border-radius: 20px; background: var(--glass-dark); border: 1px solid var(--glass-dark-line);
+  -webkit-backdrop-filter: blur(var(--blur)); backdrop-filter: blur(var(--blur)); box-shadow: var(--glass-dark-shadow); }
+.contact__map { border-radius: 20px; background: var(--glass-dark); border: 1px solid var(--glass-dark-line); box-shadow: var(--glass-dark-shadow); }
+
+/* ---------- Pie y avisos ---------- */
+.footer { border-top: 1px solid rgba(224, 196, 138, .14); }
+.toast { background: rgba(22, 18, 14, .82); -webkit-backdrop-filter: blur(var(--blur)); backdrop-filter: blur(var(--blur));
+  border: 1px solid rgba(224, 196, 138, .18); border-left: 4px solid var(--gold); }
+.toast.is-error { border-left-color: var(--busy); }
+
+/* ---------- Celular: menú de vidrio y desenfoques más livianos ---------- */
+@media (max-width: 900px) {
+  /* Dentro de la barra el desenfoque no se aplica (la barra ya lo usa): el menú va opaco para que se lea */
+  .nav { background: var(--ink); box-shadow: 0 24px 40px -20px rgba(0, 0, 0, .7); }
+  .hero::before { width: 260px; height: 260px; right: -40px; top: 40%; }
+  .hero::after { display: none; }
+}
+@media (max-width: 600px) {
+  :root { --blur: 12px; --blur-sm: 8px; }
+  .form { padding: 1.1rem; }
+  .hero__media { padding: 6px; border-radius: 20px; }
+  .hero__media img { border-radius: 14px; }
+  .service:hover { transform: none; }
+}
+
+/* Sin desenfoque disponible, o si el sistema pide menos transparencia: superficies casi opacas */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root { --glass: rgba(255, 253, 249, .94); --glass-field: #fff; }
+  [data-theme="dark"] { --glass: rgba(34, 28, 22, .95); --glass-field: rgba(22, 18, 14, .9); }
+  .topbar { background: rgba(22, 18, 14, .96); }
+  .contact__list, .contact__map { background: rgba(34, 28, 22, .92); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root { --glass: var(--paper); --glass-strong: var(--paper); --glass-field: var(--surface); }
+  [data-theme="dark"] { --glass: var(--surface); --glass-strong: var(--surface); --glass-field: var(--surface); }
+  .topbar, .nav { background: var(--ink); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   * { transition: none !important; }
