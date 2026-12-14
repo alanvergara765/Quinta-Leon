@@ -1,0 +1,59 @@
+/*
+ * From Uiverse.io by risabbir - https://uiverse.io/risabbir/giant-mole-44
+ * MIT License, Copyright (c) risabbir (R. Sabbir)
+ *
+ * Adaptación para Quinta León: fondo animado de la portada y de las secciones
+ * oscuras (Galería y Contacto), con luces doradas, arena y bronce sobre el carbón
+ * de la marca. Sin el giro de color del original (con el dorado lo volvía verdoso);
+ * en celulares se quita el filtro animado y, si el sistema pide menos movimiento,
+ * el fondo queda quieto.
+ */
+.hero, .section--dark { background: var(--ink); }
+.hero::before, .hero::after { display: none; }
+
+.ql-aurora { position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden;
+  background:
+    radial-gradient(ellipse at 20% 30%, rgba(201, 163, 90, .75) 0%, rgba(201, 163, 90, 0) 60%),
+    radial-gradient(ellipse at 80% 50%, rgba(224, 196, 138, .45) 0%, rgba(224, 196, 138, 0) 70%),
+    radial-gradient(ellipse at 50% 80%, rgba(138, 106, 44, .7) 0%, rgba(138, 106, 44, 0) 65%),
+    linear-gradient(135deg, #0e0b08 0%, #221c16 100%);
+  background-blend-mode: overlay, screen, hard-light;
+  animation: ql-aurora-drift 25s infinite alternate ease-in-out; }
+
+.ql-aurora::before { content: ''; position: absolute; width: 200%; height: 200%; top: -50%; left: -50%;
+  background:
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, .02) 0px, rgba(255, 255, 255, .02) 1px, transparent 1px, transparent 40px),
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, .03) 0px, rgba(255, 255, 255, .03) 1px, transparent 1px, transparent 60px);
+  animation: ql-grid-shift 20s linear infinite; will-change: transform; }
+
+.ql-aurora::after { content: ''; position: absolute; width: 100%; height: 100%;
+  background: radial-gradient(circle at center, transparent 70%, rgba(22, 18, 14, .9) 100%);
+  animation: ql-aurora-pulse 8s infinite alternate; }
+
+@keyframes ql-aurora-drift {
+  0% { background-position: 0% 0%, 0% 0%, 0% 0%; filter: brightness(1); }
+  50% { background-position: -10% -5%, 5% 10%, 0% 15%; filter: brightness(1.2); }
+  100% { background-position: 5% 10%, -10% -5%, 15% 0%; filter: brightness(1); }
+}
+@keyframes ql-aurora-drift-light {
+  0% { background-position: 0% 0%, 0% 0%, 0% 0%; }
+  50% { background-position: -10% -5%, 5% 10%, 0% 15%; }
+  100% { background-position: 5% 10%, -10% -5%, 15% 0%; }
+}
+@keyframes ql-grid-shift { 0% { transform: translate(0, 0); } 100% { transform: translate(-50%, -50%); } }
+@keyframes ql-aurora-pulse {
+  0% { opacity: .8; transform: scale(1); }
+  50% { opacity: .5; transform: scale(1.05); }
+  100% { opacity: .8; transform: scale(1); }
+}
+
+/* Celulares y tablets: sin filtro animado, que es lo más costoso */
+@media (max-width: 900px) {
+  .ql-aurora { animation-name: ql-aurora-drift-light; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ql-aurora, .ql-aurora::before, .ql-aurora::after { animation: none; }
+}
+@media print {
+  .ql-aurora { display: none; }
+}
